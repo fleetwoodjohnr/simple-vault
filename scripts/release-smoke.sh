@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs a release AppImage in a virtual display with a throwaway home (see e2e/release.py).
+#   scripts/release-smoke.sh Simple-Vault_0.1.0_linux-x86_64.AppImage [NEW_VERSION]
+# With NEW_VERSION it expects the published release information to offer that version, installs it
+# and checks the result. The AppImage given is copied, not changed.
+# Needs: tauri-driver, WebKitWebDriver, Xvfb, dbus-run-session, python3, ImageMagick.
+set -eu
+repo=$(cd "$(dirname "$0")/.." && pwd)
+image=$(realpath "$1")
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
+tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/simple-vault-release.XXXXXX")
+xvfb= driver=
+trap '[ -z "$driver" ] || kill -TERM "-$driver" || true; [ -z "$xvfb" ] || kill "$xvfb" || true; rm -rf "$tmp/home" "$tmp/unpack" "$tmp/installed.AppImage"' EXIT
+mkdir "$tmp/home" "$tmp/unpack" "$tmp/shots"
+cp "$image" "$tmp/installed.AppImage"
+chmod +x "$tmp/installed.AppImage"
+Xvfb -displayfd 3 -screen 0 1400x1000x24 -nolisten tcp 3> "$tmp/display" 2>/dev/null &
+xvfb=$!
+while [ ! -s "$tmp/display" ]; do sleep 0.2; done
+display=":$(cat "$tmp/display")"
+env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY="$display" HOME="$tmp/home" TMPDIR="$tmp/unpack" \
+  GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 APPIMAGE_EXTRACT_AND_RUN=1 \
+  setsid dbus-run-session -- tauri-driver --port 4444 > "$tmp/driver.log" 2>&1 &
+driver=$!
+sleep 3
+status=0
+(cd "$repo/e2e" && python3 -B release.py "$tmp/installed.AppImage" "$tmp/shots" "$display" ${2:+"$2"}) || status=$?
+[ "$status" -eq 0 ] || grep -v MESA "$tmp/driver.log" | tail -n 30
+echo "Screenshots: $tmp/shots"
+exit $status

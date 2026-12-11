@@ -1,0 +1,105 @@
+"""Checks a real release AppImage: first run, a vault and a record, a native file dialog, lock and
+unlock; with NEW_VERSION, a self-update from the published release and that the data survives.
+
+Usage: release.py APPIMAGE SHOTS DISPLAY [NEW_VERSION]"""
+import hashlib, subprocess, sys, time
+
+import xkeys
+from wd import Session
+
+app, shots, display = sys.argv[1:4]
+new = sys.argv[4] if len(sys.argv) > 4 else None
+PASSWORD = "released and still here 2026"
+
+
+def button(text):
+    return f"//button[normalize-space(.)='{text}']"
+
+
+def field(label):
+    return f"//*[self::input or self::textarea][@aria-label='{label}']"
+
+
+def says(text):
+    return f"//*[contains(normalize-space(.), '{text}') and not(*[contains(normalize-space(.), '{text}')])]"
+
+
+def sha(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+def screen(name):
+    subprocess.run(["import", "-display", display, "-window", "root", f"{shots}/{name}.png"], check=True)
+
+
+s = Session(app, shots)
+s.wait(says("Welcome to Simple Vault"), 120)
+s.click(button("Create a vault"))
+s.type_into(field("Name"), "Released")
+s.type_into(field("Master password"), PASSWORD)
+s.type_into(field("Confirm master password"), PASSWORD)
+s.click("//button[@role='radio'][normalize-space(.)='Performance']")
+s.click(button("Create vault"))
+code = s.text("//*[@data-testid='recovery-code']")
+s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
+s.click(button("I have stored it"))
+s.click(button("Skip setup"))
+s.click("//button[@aria-label='All Items']")
+s.click(button("New"))
+s.type_into(field("Title"), "Survives updates")
+s.click(button("Save"))
+s.wait(says("Survives updates"))
+screen("release-record")
+print("  vault and record", flush=True)
+
+# The system file chooser must work in the hardened release build.
+s.click("//button[@aria-label='Files']")
+s.js("setTimeout(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('Add files')).click(), 100)")
+time.sleep(5)
+assert "Add files to the vault" in xkeys.titles(display), "no file chooser appeared"
+screen("release-file-chooser")
+xkeys.press(display, 0xFF1B)  # Escape
+time.sleep(2)
+assert "Add files to the vault" not in xkeys.titles(display), "the file chooser did not close"
+print("  native file chooser", flush=True)
+
+s.click("//button[@aria-label='Lock all vaults']")
+s.click("//button[@aria-label='All Items']")
+s.type_into(field("Master password"), PASSWORD)
+s.click(button("Unlock"))
+s.wait(says("Survives updates"), 120)
+print("  lock and unlock", flush=True)
+
+if new:
+    before = sha(app)
+    s.click("//button[@aria-label='Settings']")
+    s.click(button("Check now"))
+    s.wait(says(f"Version {new} is available"), 90)
+    screen("release-available")
+    s.click(button("Install…"))
+    s.click("//*[@role='dialog']//button[normalize-space(.)='Install']")
+    for _ in range(600):
+        time.sleep(1)
+        try:
+            if sha(app) != before:
+                break
+        except FileNotFoundError:
+            pass  # being replaced
+    assert sha(app) != before, "the update was not installed"
+    time.sleep(10)
+    try:
+        s.close()
+    except Exception:
+        pass  # the old process is gone
+    s = Session(app, shots)
+    s.type_into(field("Master password"), PASSWORD)
+    s.click(button("Unlock"))
+    s.click("//button[@aria-label='All Items']", 120)
+    s.wait(says("Survives updates"))
+    s.click("//button[@aria-label='Settings']")
+    s.wait(says(f"This is version {new}"))
+    screen("release-updated")
+    print(f"  updated itself to {new}; the vault and record are intact", flush=True)
+
+s.close()
+print("release check passed")

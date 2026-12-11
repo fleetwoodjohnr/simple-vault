@@ -16,7 +16,6 @@ finish-args:
   - --filesystem=/media
   - --filesystem=/mnt
   - --system-talk-name=org.freedesktop.login1 # lock on sleep and screen lock
-  - --talk-name=org.kde.StatusNotifierWatcher # tray icon
 modules:
   - name: simple-vault
     buildsystem: simple

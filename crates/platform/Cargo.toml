@@ -16,6 +16,7 @@ rustix = { version = "1", features = ["process"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
+libloading = "0.7"
 futures-util = "0.3"
 
 [target.'cfg(windows)'.dependencies]

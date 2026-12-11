@@ -71,6 +71,11 @@
     ],
     "copyright": "Simple Vault contributors",
     "createUpdaterArtifacts": false,
+    "linux": {
+      "rpm": {
+        "recommends": ["libappindicator-gtk3"]
+      }
+    },
     "fileAssociations": [
       {
         "ext": [

@@ -4796,6 +4796,7 @@ dependencies = [
  "arboard",
  "block2",
  "futures-util",
+ "libloading",
  "objc2-app-kit",
  "objc2-foundation",
  "rustix",

@@ -141,7 +141,9 @@ fn main() {
             }
             let handle = app.handle().clone();
             apply_window_prefs(&handle, &handle.state::<AppState>().config().prefs);
-            if let Err(e) = tray(&handle) {
+            if !simple_vault_platform::tray_available() {
+                eprintln!("simple-vault: no system tray: no appindicator library");
+            } else if let Err(e) = tray(&handle) {
                 eprintln!("simple-vault: no system tray: {e}");
             }
             let shortcut = handle.state::<AppState>().config().prefs.global_shortcut.clone();
@@ -162,7 +164,8 @@ fn main() {
                     let _ = app.emit("dropped", (picked, position.x, position.y));
                 }
                 WindowEvent::CloseRequested { api, .. } => {
-                    if app.state::<AppState>().config().prefs.close_to_tray {
+                    // Without a tray there would be no way back to a hidden window.
+                    if app.state::<AppState>().config().prefs.close_to_tray && app.tray_by_id("tray").is_some() {
                         api.prevent_close();
                         let _ = window.hide();
                         tauri::async_runtime::spawn_blocking(move || state::lock(&app, None, "closed"));
