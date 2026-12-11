@@ -5,7 +5,7 @@
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 
-use simple_vault_core::crypto::{Cipher, Profile};
+use simple_vault_core::crypto::{Cipher, Factors, Profile, SlotKind};
 use simple_vault_core::drive::{ROOT, Tree};
 use simple_vault_core::files::{self, OnConflict};
 use simple_vault_core::vault::{CreateOptions, Vault};
@@ -40,4 +40,54 @@ fn shows_what_is_not_in_the_trash_and_reads_any_part() {
     }
     assert!(tree.open(docs).is_err());
     assert!(tree.get(0).is_none() && tree.get(99).is_none());
+}
+
+#[test]
+fn saving_renaming_and_removing_keep_history_and_trash() {
+    let tmp = tempfile::tempdir().unwrap();
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let dir = tmp.path().join("v");
+    let (mut vault, _) = Vault::create(&dir, b"password", &options, "aaaaaaaa").unwrap();
+    let mut tree = Tree::snapshot(&vault);
+
+    let folder = tree.create(&mut vault, ROOT, "work", true).unwrap();
+    let report = tree.create(&mut vault, folder, "report.txt", false).unwrap();
+    tree.save(&mut vault, report, b"first").unwrap();
+    assert!(tree.create(&mut vault, folder, "Report.TXT", false).is_err(), "differs only in case");
+    assert!(tree.name_taken(folder, "REPORT.txt", None) && !tree.name_taken(folder, "REPORT.txt", Some(report)));
+
+    // How an editor saves: write a temporary file, then rename it over the original.
+    let temp = tree.create(&mut vault, folder, ".report.tmp", false).unwrap();
+    tree.save(&mut vault, temp, b"second").unwrap();
+    tree.rename(&mut vault, folder, ".report.tmp", folder, "report.txt").unwrap();
+    let inside = &tree.get(folder).unwrap().children;
+    assert_eq!(inside.keys().collect::<Vec<_>>(), ["report.txt"]);
+    assert_eq!(inside["report.txt"], temp);
+
+    let lock = tree.create(&mut vault, folder, ".lock", false).unwrap();
+    tree.save(&mut vault, lock, b"x").unwrap();
+    tree.remove(&mut vault, folder, ".lock").unwrap();
+    assert!(tree.remove(&mut vault, ROOT, "work").is_err(), "not empty");
+    tree.rename(&mut vault, folder, "report.txt", ROOT, "final.txt").unwrap();
+    tree.remove(&mut vault, ROOT, "work").unwrap();
+    drop(tree);
+    drop(vault);
+
+    // Everything reached the disk.
+    let mut vault = Vault::unlock(&dir, SlotKind::Password, &Factors::password(b"password"), "aaaaaaaa").unwrap();
+    let node = vault.catalog.nodes.values().find(|n| n.name == "final.txt").unwrap();
+    let (id, versions) = (node.meta.id, files::versions(&vault, &node.meta.id).unwrap().len());
+    assert_eq!(versions, 2, "the first save is in history, the empty and temporary files are not");
+    assert_eq!(vault.catalog.nodes.values().filter(|n| n.meta.trashed.is_some()).count(), 1, "only the folder is in the Trash");
+    let mut out = Vec::new();
+    let current = files::get(&vault, &id).unwrap().current().unwrap().clone();
+    vault.read_object(&current, &mut out, &mut |_| true).unwrap();
+    assert_eq!(out, b"second");
+    assert!(vault.check(&mut |_| true).unwrap().is_healthy());
+
+    // The storage limit holds here too.
+    vault.catalog.settings.quota_mb = 1;
+    let mut tree = Tree::snapshot(&vault);
+    let number = tree.get(ROOT).unwrap().children["final.txt"];
+    assert!(tree.save(&mut vault, number, &vec![0; 2 << 20]).is_err());
 }

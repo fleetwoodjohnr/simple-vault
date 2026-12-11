@@ -104,11 +104,16 @@ export function Files({ tree }: { tree: boolean }) {
   const openDrive = async () => {
     const ok = await confirm(
       'Open these files as a drive?',
-      'Until you close the drive or lock the vault, every program you run can read the files. The system and other programs may keep copies, such as thumbnails and recent-file lists, which stay after it closes. The drive is read-only and shows the files as they are now.',
-      'Open drive'
+      'Until you close the drive or lock the vault, every program you run can read the files. The system and other programs may keep copies, such as thumbnails and recent-file lists, which stay after it closes.',
+      'Continue'
     )
     if (!ok) return
-    await withAuth('Open the drive', (auth) => api.driveOpen(vault, auth))
+    const mode = await choose('How should the drive open?', [
+      { value: 'read', label: 'Read-only' },
+      { value: 'write', label: 'Allow saving: programs can change and delete files' },
+    ])
+    if (!mode) return
+    await withAuth('Open the drive', (auth) => api.driveOpen(vault, mode === 'write', auth))
     await checkDrive()
   }
 
@@ -233,7 +238,7 @@ export function Files({ tree }: { tree: boolean }) {
         {drive?.path && (
           <div role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-[12.5px]">
             <span className="min-w-0 flex-1">
-              Open as a read-only drive at <code className="break-all">{drive.path}</code>
+              Open as a drive at <code className="break-all">{drive.path}</code>
             </span>
             <Btn onClick={() => run(() => api.driveShow(vault))}>Show</Btn>
             <Btn

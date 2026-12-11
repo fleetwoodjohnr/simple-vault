@@ -70,7 +70,9 @@ const TOPICS = {
     title: 'Open files as a drive',
     text: [
       'On the Files or Folders page, press Open as a drive to see the vault in your file manager. Linux only; install fuse3 if the button is missing.',
-      'The drive is read-only and shows the files as they were when you opened it. To change a file, export it and add it again as a new version.',
+      'It opens read-only unless you choose to allow saving. With saving allowed, a saved file becomes a new version, the old one stays in its history, and deleted files go to the Trash.',
+      'A file being saved is held in memory until the program closes it, so files over 256 MB cannot be written this way: add those with Add files. Locking discards anything not yet saved.',
+      'The drive shows the files as they were when you opened it, plus what is done on the drive itself.',
       'Closing the drive, locking, sleep and screen lock remove it, even while a program has a file open. Reading from it does not delay the automatic lock.',
       'Programs that open these files may keep copies, such as thumbnails, caches and recent-file lists, which closing the drive does not remove.',
     ],

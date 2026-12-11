@@ -36,10 +36,11 @@ def says(text):
 FUSE = os.path.exists("/dev/fuse") and shutil.which("fusermount3") is not None
 
 
-def open_drive():
+def open_drive(mode="Read-only"):
     s.click(labelled("Folders", "button"))
     s.click(labelled("Open as a drive"))
-    s.click("//*[@role='dialog']//button[normalize-space(.)='Open drive']")
+    s.click("//*[@role='dialog']//button[normalize-space(.)='Continue']")
+    s.click(f"//*[@role='dialog']//button[starts-with(normalize-space(.), '{mode}')]")
     s.wait("//*[@role='status']//code")
     return s.js("return document.querySelector('[role=status] code').textContent")
 
@@ -196,7 +197,7 @@ s.shot("05b-pdf")
 s.keys("\ue00c")
 
 if FUSE:
-    step("7b", "open the files as a read-only drive")
+    step("7b", "open the files as a drive")
     mounted = open_drive()
     with open(os.path.join(mounted, "letter.txt"), "rb") as shown, open(single, "rb") as original:
         assert shown.read() == original.read()
@@ -210,6 +211,14 @@ if FUSE:
     s.click(button("Close drive"))
     s.wait(labelled("Open as a drive"))
     assert not os.path.exists(mounted)
+
+    # Saving into it: the new file shows up in the app.
+    mounted = open_drive("Allow saving")
+    with open(os.path.join(mounted, "saved-on-drive.txt"), "w") as f:
+        f.write("written through the drive\n")
+    s.wait(says("saved-on-drive.txt"), 15)
+    s.click(button("Close drive"))
+    s.wait(labelled("Open as a drive"))
 
 else:
     print("step 7b: SKIPPED, no FUSE here")
@@ -313,10 +322,12 @@ s.shot("11-security")
 
 step(14, "lock and prevent access")
 if FUSE:
-    # Locking closes a drive even while a program holds one of its files open.
-    mounted = open_drive()
+    # Locking closes a drive even while a program holds files open, one of them half saved.
+    mounted = open_drive("Allow saving")
     held = open(os.path.join(mounted, "letter.txt"), "rb", buffering=0)
     assert held.read()  # now cached by the kernel
+    writer = open(os.path.join(mounted, "saved-on-drive.txt"), "ab", buffering=0)
+    writer.write(b"not yet closed")
 # With a record open, locking must not leave an error behind.
 s.click(labelled("All Items", "button"))
 s.click("(//*[normalize-space(text())='Example account'])[1]")
@@ -331,7 +342,12 @@ if FUSE:
         raise AssertionError(f"read after locking: {held.read(4)!r}")
     except OSError:
         pass
-    held.close()
+    held.close()  # closing a file that was only read is not an error
+    try:
+        writer.close()
+        raise AssertionError("closing a half-saved file reported success")
+    except OSError:
+        pass
 s.click(labelled("All Items", "button"))
 s.wait(field("Master password"))
 assert not s.els(says("Example account"))

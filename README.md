@@ -23,13 +23,13 @@ another copy of anything you cannot afford to lose.
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested only against a stand-in server, **not a real one**. A folder synced by another program also works |
 | Security keys | **Experimental, never used with a real key.** A FIDO2 key with a PIN (`hmac-secret`) as an extra way to unlock; the master password keeps working. Linux only, not in the Flatpak |
 | Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak or Snap cannot use it. Not in any extension store |
-| Drive | Show a vault’s files as a **read-only** drive in your file manager (Linux with `fuse3`; not in the Flatpak). Closed by lock, sleep and screen lock |
+| Drive | Show a vault’s files as a drive in your file manager, read-only or allowing saves of up to 256 MB a file (Linux with `fuse3`; not in the Flatpak). Closed by lock, sleep and screen lock; locking discards unsaved changes. Tried with ordinary file operations, **not with particular editors** |
 | Windows Hello | **Experimental, never run on a computer with Hello.** An extra way to unlock on that computer; the master password keeps working. Windows only |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
 | Updates | Signed releases. The AppImage updates itself (checked from 0.1.0 to 0.1.1 as published, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
 
-**Not there yet:** writing into a drive, drives on Windows and macOS, biometrics on Linux and macOS, and requiring a security key in addition to the
+**Not there yet:** drives on Windows and macOS, biometrics on Linux and macOS, and requiring a security key in addition to the
 password. See [ROADMAP.md](ROADMAP.md).
 
 ## Install

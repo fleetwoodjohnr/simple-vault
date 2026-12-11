@@ -315,14 +315,26 @@ fn used_bytes(vault: &Vault) -> u64 {
     vault.catalog.versions().map(|v| v.size).sum()
 }
 
-/// Text to index for content search, for small text-like files.
-fn indexable_text(name: &str, path: &Path, size: u64) -> Option<String> {
+/// Appends a version and drops the oldest beyond what is kept; returns their objects.
+fn push_version(node: &mut Node, version: Version, keep: usize) -> Vec<[u8; 16]> {
+    node.meta.touch();
+    let NodeData::File { versions } = &mut node.data else { return Vec::new() };
+    versions.push(version);
+    let excess = versions.len().saturating_sub(keep + 1);
+    versions.drain(..excess).map(|v| v.object).collect()
+}
+
+/// Whether a file is small and text-like enough to index for content search.
+fn is_indexable(name: &str, size: u64) -> bool {
     const TEXT: &[&str] = &[
         "txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "html", "htm", "log", "ini", "conf", "rs", "py", "js",
         "ts", "tsx", "jsx", "c", "h", "cpp", "java", "go", "sh", "sql", "tex",
     ];
-    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
-    if size > MAX_INDEXED || !TEXT.contains(&ext.as_str()) {
+    size <= MAX_INDEXED && name.rsplit_once('.').is_some_and(|(_, ext)| TEXT.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+fn indexable_text(name: &str, path: &Path, size: u64) -> Option<String> {
+    if !is_indexable(name, size) {
         return None;
     }
     let mut text = String::new();
@@ -451,12 +463,7 @@ impl Importer<'_, '_> {
             Some(id) if self.on_conflict == OnConflict::NewVersion => {
                 let keep = self.vault.catalog.settings.versions_kept as usize;
                 let node = get_mut(self.vault, &id)?;
-                if let NodeData::File { versions } = &mut node.data {
-                    versions.push(version);
-                    let excess = versions.len().saturating_sub(keep + 1);
-                    self.replaced.extend(versions.drain(..excess).map(|v| v.object));
-                }
-                node.meta.touch();
+                self.replaced.extend(push_version(node, version, keep));
             }
             _ => {
                 let name = safe::free_name(&name, |n| used_names.contains_key(&n.to_lowercase()));
@@ -499,6 +506,98 @@ pub fn import(
     vault.save()?;
     vault.delete_unreferenced(replaced);
     Ok(report)
+}
+
+// ---------- single files, for the drive ----------
+
+fn check_free(vault: &Vault, parent: Option<Uuid>, name: &str, except: Option<&Uuid>) -> Result<()> {
+    check_parent(vault, parent)?;
+    if siblings(vault, parent).get(&name.to_lowercase()).is_some_and(|other| Some(other) != except) {
+        return Err(Error::invalid("something with that name already exists here"));
+    }
+    Ok(())
+}
+
+/// A new, empty file.
+pub fn create_file(vault: &mut Vault, parent: Option<Uuid>, name: &str) -> Result<Uuid> {
+    let name = safe::name(name)?;
+    check_free(vault, parent, name, None)?;
+    let mut version = vault.write_object(io::empty(), &mut |_| true)?;
+    version.mtime = now();
+    let node = new_node(parent, name.to_string(), NodeData::File { versions: vec![version] });
+    let id = node.meta.id;
+    vault.catalog.nodes.insert(id, node);
+    vault.save()?;
+    Ok(id)
+}
+
+/// Stores `contents` as the newest version of a file. With `replace`, the previous newest one is
+/// dropped rather than kept in history (it was the empty file just created).
+pub fn write_contents(vault: &mut Vault, id: &Uuid, contents: &[u8], replace: bool) -> Result<Version> {
+    let node = get(vault, id)?;
+    if node.is_dir() || node.meta.trashed.is_some() {
+        return Err(Error::NotFound("the file"));
+    }
+    let (name, mode) = (node.name.clone(), node.current().map_or(0, |v| v.mode));
+    let quota = vault.catalog.settings.quota_mb.saturating_mul(1 << 20);
+    if quota > 0 && used_bytes(vault).saturating_add(contents.len() as u64) > quota {
+        return Err(Error::invalid("that would exceed the vault's storage limit"));
+    }
+    let mut version = vault.write_object(contents, &mut |_| true)?;
+    (version.mtime, version.mode) = (now(), mode);
+    if vault.catalog.settings.index_contents && is_indexable(&name, version.size) {
+        version.text = std::str::from_utf8(contents).ok().map(str::to_string);
+    }
+    let keep = vault.catalog.settings.versions_kept as usize;
+    let node = get_mut(vault, id)?;
+    let mut dropped = Vec::new();
+    if replace && let NodeData::File { versions } = &mut node.data {
+        dropped.extend(versions.pop().map(|v| v.object));
+    }
+    dropped.extend(push_version(node, version.clone(), keep));
+    vault.save()?;
+    vault.delete_unreferenced(dropped);
+    Ok(version)
+}
+
+/// Gives a file or folder exactly this place and name.
+pub fn relocate(vault: &mut Vault, id: &Uuid, parent: Option<Uuid>, name: &str) -> Result<()> {
+    let name = safe::name(name)?.to_string();
+    check_free(vault, parent, &name, Some(id))?;
+    if let Some(p) = parent
+        && ancestry(vault, p).contains(id)
+    {
+        return Err(Error::invalid("a folder cannot be moved into itself"));
+    }
+    let node = get_mut(vault, id)?;
+    (node.parent, node.name) = (parent, name);
+    node.meta.touch();
+    vault.save()
+}
+
+/// Makes the contents of `source` the newest version of `target`, which keeps its history, as
+/// when a program saves by renaming a temporary file over the original. `source` is deleted if
+/// `discard`, else moved to Trash.
+pub fn replace_with(vault: &mut Vault, target: &Uuid, source: &Uuid, discard: bool) -> Result<Version> {
+    let version = get(vault, source)?.current().ok_or(Error::NotFound("the file"))?.clone();
+    if target == source || get(vault, target)?.is_dir() {
+        return Err(Error::invalid("that cannot be replaced"));
+    }
+    let keep = vault.catalog.settings.versions_kept as usize;
+    let mut dropped = push_version(get_mut(vault, target)?, version.clone(), keep);
+    if discard {
+        if let Some(node) = vault.catalog.nodes.remove(source) {
+            dropped.extend(node.versions().iter().map(|v| v.object));
+            vault.catalog.tombstones.insert(*source, now());
+        }
+    } else {
+        let node = get_mut(vault, source)?;
+        node.meta.trashed = Some(now());
+        node.meta.touch();
+    }
+    vault.save()?;
+    vault.delete_unreferenced(dropped);
+    Ok(version)
 }
 
 // ---------- export ----------

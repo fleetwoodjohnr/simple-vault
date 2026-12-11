@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A drive can be opened to allow saving: files are stored as new versions when closed, and
+  deleted ones go to Trash.
+
 ## 0.3.0
 
 - Experimental Windows Hello unlock, never yet run on a computer with Hello.

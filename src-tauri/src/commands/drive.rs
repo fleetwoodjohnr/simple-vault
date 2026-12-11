@@ -1,15 +1,16 @@
-//! Showing a vault's files as a read-only drive.
+//! Showing a vault's files as a drive.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use simple_vault_core::drive::Tree;
+use simple_vault_core::vault::Vault;
 use simple_vault_shell::{CmdError, CmdResult, blocking};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 use super::vaults::Reauth;
-use crate::drive::{Drives, available};
+use crate::drive::{Access, Drives, available};
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -34,7 +35,7 @@ pub fn drive_get(app: AppHandle, id: String) -> DriveStatus {
 }
 
 #[tauri::command]
-pub async fn drive_open(app: AppHandle, id: String, auth: Option<Reauth>) -> CmdResult<PathBuf> {
+pub async fn drive_open(app: AppHandle, id: String, writable: bool, auth: Option<Reauth>) -> CmdResult<PathBuf> {
     blocking(move || {
         if !available() {
             return Err(CmdError::invalid("drives need Linux with fuse3, outside Flatpak"));
@@ -47,7 +48,16 @@ pub async fn drive_open(app: AppHandle, id: String, auth: Option<Reauth>) -> Cmd
             (Some(auth), true) => auth.check(&app, v).map(drop),
             (None, true) => Err(CmdError::new("reauth", "confirm your password to open the files as a drive")),
         })?;
-        app.state::<Drives>().open(&id, &root(&state), &name, || state.try_with(&id, |v| Ok(Tree::snapshot(v))))
+        let access = writable.then(|| {
+            let (app, id) = (app.clone(), id.clone());
+            Box::new(move |change: &mut dyn FnMut(&mut Vault) -> simple_vault_core::Result<()>| {
+                // `try_with`: a drive must never make anything wait.
+                app.state::<AppState>().try_with(&id, |v| Ok(change(v)?))?;
+                let _ = app.emit("changed", ());
+                Ok(())
+            }) as Access
+        });
+        app.state::<Drives>().open(&id, &root(&state), &name, access, || state.try_with(&id, |v| Ok(Tree::snapshot(v))))
     })
     .await
 }
@@ -61,6 +71,11 @@ pub async fn drive_show(app: AppHandle, id: String) -> CmdResult<()> {
 #[tauri::command]
 pub async fn drive_close(app: AppHandle, id: String) -> CmdResult<()> {
     blocking(move || {
+        if app.state::<Drives>().unsaved(&id) {
+            return Err(CmdError::invalid(
+                "a program is still saving to the drive; close the file there first, or lock the vault to discard it",
+            ));
+        }
         app.state::<Drives>().close(Some(&[id]));
         Ok(())
     })
