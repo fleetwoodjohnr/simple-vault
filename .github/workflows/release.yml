@@ -57,8 +57,18 @@ jobs:
         run: |
           extra=''
           [ "${{ runner.os }}" != macOS ] || extra='{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+          release=target/${{ matrix.target }}/release
+          version=$(node -p "require('./package.json').version")
+          mkdir -p out
           for app in src-tauri reader; do
             (cd "$app" && npx tauri build --target ${{ matrix.target }} --bundles '${{ matrix.bundles }}' ${extra:+--config "$extra"} -- --locked)
+            # Keep this app's installers now: the next build empties some bundle folders.
+            name=Simple-Vault
+            [ "$app" = src-tauri ] || name=Simple-Vault-Reader
+            node scripts/collect.mjs "$release" out ${{ matrix.build }} "$name" '${{ matrix.bundles }}'
+            if [ "${{ runner.os }}" = macOS ] && [ "$app" = src-tauri ]; then
+              tar -C "$release/bundle/macos" -czf "out/Simple-Vault_${version}_${{ matrix.build }}.app.tar.gz" "Simple Vault.app"
+            fi
           done
       - name: Test-only hooks are compiled out
         run: |
@@ -67,11 +77,11 @@ jobs:
             [ -f "$bin" ] || bin="$bin.exe"
             if grep -a -q SIMPLE_VAULT_E2E_PICK "$bin"; then echo "test hooks found in $bin"; exit 1; fi
           done
-      - name: Collect installers and portable archives
+      - name: Portable archives
+        if: runner.os != 'macOS'
         run: |
           release=target/${{ matrix.target }}/release
           version=$(node -p "require('./package.json').version")
-          node scripts/collect.mjs "$release" out ${{ matrix.build }}
           mkdir -p portable reader-portable
           case "${{ runner.os }}" in
             Windows)
@@ -84,8 +94,6 @@ jobs:
               touch portable/simple-vault.portable
               tar -C portable -czf "out/Simple-Vault_${version}_${{ matrix.build }}-portable.tar.gz" .
               tar -C reader-portable -czf "out/Simple-Vault-Reader_${version}_${{ matrix.build }}-portable.tar.gz" . ;;
-            macOS)
-              tar -C "$release/bundle/macos" -czf "out/Simple-Vault_${version}_${{ matrix.build }}.app.tar.gz" "Simple Vault.app" ;;
           esac
           ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
