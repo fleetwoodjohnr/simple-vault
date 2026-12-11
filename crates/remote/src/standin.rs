@@ -1,6 +1,7 @@
 //! The transports against a small stand-in for a WebDAV and an S3 server, inside the test
 //! process. It checks that requests are well formed and listings are read; it is not evidence
-//! that any real server behaves the same way.
+//! that any real server behaves the same way. The ignored tests at the end run the same checks
+//! against real server software: see `scripts/sync-servers.sh`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -224,17 +225,13 @@ fn two_computers(mut config: RemoteConfig, connect: impl Fn(&RemoteConfig) -> Bo
     assert!(matches!(run(&mut on_a, &config), Err(Error::Remote(_))));
 }
 
-#[test]
-fn webdav_transport() {
-    let url = format!("{}/dav/files", serve(webdav, basic));
+fn webdav_against(url: String) {
     let config =
         RemoteConfig { kind: RemoteKind::Webdav, url, username: "tester".into(), secret: "test-secret".into(), ..Default::default() };
     two_computers(config, |c| connect(c).unwrap());
 }
 
-#[test]
-fn s3_transport() {
-    let url = format!("{}/vaults", serve(s3, signed));
+fn s3_against(url: String) {
     let config = RemoteConfig { kind: RemoteKind::S3, url, username: "tester".into(), secret: "test-secret".into(), ..Default::default() };
     // Two names per page, so listings have to be continued.
     two_computers(config, |c| {
@@ -243,4 +240,26 @@ fn s3_transport() {
         storage.page = 2;
         Box::new(storage)
     });
+}
+
+#[test]
+fn webdav_transport() {
+    webdav_against(format!("{}/dav/files", serve(webdav, basic)));
+}
+
+#[test]
+fn s3_transport() {
+    s3_against(format!("{}/vaults", serve(s3, signed)));
+}
+
+#[test]
+#[ignore = "needs a real server: scripts/sync-servers.sh"]
+fn webdav_real_server() {
+    webdav_against(std::env::var("SIMPLE_VAULT_TEST_WEBDAV").expect("SIMPLE_VAULT_TEST_WEBDAV"));
+}
+
+#[test]
+#[ignore = "needs a real server: scripts/sync-servers.sh"]
+fn s3_real_server() {
+    s3_against(std::env::var("SIMPLE_VAULT_TEST_S3").expect("SIMPLE_VAULT_TEST_S3"));
 }
