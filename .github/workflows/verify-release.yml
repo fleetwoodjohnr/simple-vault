@@ -40,6 +40,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           UPDATE_TO: ${{ inputs.update_to }}
+          # As above: the AppImage unpacks itself instead of needing FUSE on the runner.
+          APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
           version=${UPDATE_TO:-${TAG#v}}
           case "$version" in 0.1.0 | 0.1.1) echo "$version has no browser integration"; exit 0 ;; esac
