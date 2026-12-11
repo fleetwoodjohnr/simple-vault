@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Experimental sync to WebDAV or S3-compatible storage.
 - Experimental browser extension (Linux): fill, save and update logins, one-time codes.

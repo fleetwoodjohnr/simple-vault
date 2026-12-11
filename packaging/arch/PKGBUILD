@@ -2,7 +2,7 @@
 # Arch Linux package, repackaged from the release's .deb (the same binary). The release workflow
 # builds it with build.sh, which fills in the checksums.
 pkgname=simple-vault-bin
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Private, local-first password manager and encrypted file vault'
 arch=('x86_64')
