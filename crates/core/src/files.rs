@@ -669,8 +669,8 @@ pub struct Removed {
 }
 
 /// After an import: deletes those originals whose exact contents are in the vault, and leaves
-/// everything else. Each file is overwritten once first, which helps on some disks and cannot be
-/// relied on (SSDs, copy-on-write filesystems, snapshots and synced folders keep old blocks).
+/// everything else. On Unix each file is overwritten once first, which helps on some disks and
+/// cannot be relied on (SSDs, copy-on-write filesystems, snapshots and synced folders keep old blocks).
 pub fn remove_originals(vault: &Vault, paths: &[PathBuf], progress: Progress) -> Result<Removed> {
     let stored: HashSet<(u64, [u8; 32])> =
         vault.catalog.nodes.values().filter(|n| n.meta.trashed.is_none()).filter_map(|n| n.current()).map(|v| (v.size, v.sha256)).collect();
@@ -724,6 +724,8 @@ fn shared(meta: &fs::Metadata) -> bool {
     std::os::unix::fs::MetadataExt::nlink(meta) > 1
 }
 
+// ponytail: the link count isn't readable here, so these platforms never overwrite (below), which
+// leaves other links intact. Read it through the Windows API if overwriting there matters.
 #[cfg(not(unix))]
 fn shared(_: &fs::Metadata) -> bool {
     false
@@ -748,10 +750,11 @@ fn overwrite_if_stored(path: &Path, size: u64, stored: &HashSet<(u64, [u8; 32])>
         return Ok(false);
     }
     drop(file);
-    let mut file = fs::OpenOptions::new().write(true).open(path)?;
-    io::copy(&mut io::repeat(0).take(size), &mut file)?;
-    file.sync_all()?;
-    drop(file);
+    if cfg!(unix) {
+        let mut file = fs::OpenOptions::new().write(true).open(path)?;
+        io::copy(&mut io::repeat(0).take(size), &mut file)?;
+        file.sync_all()?;
+    }
     fs::remove_file(path)?;
     Ok(true)
 }
@@ -870,17 +873,15 @@ mod tests {
         import(&mut v, std::slice::from_ref(&src), None, OnConflict::KeepBoth, &mut no_progress()).unwrap();
         fs::write(src.join("changed.txt"), "edited").unwrap();
         fs::write(src.join("new.txt"), "never added").unwrap();
-        #[cfg(unix)]
         fs::hard_link(src.join("linked.txt"), tmp.path().join("elsewhere")).unwrap();
 
         let report = remove_originals(&v, std::slice::from_ref(&src), &mut no_progress()).unwrap();
         assert!(!src.join("same.txt").exists() && !src.join("sub").exists());
         assert!(src.join("changed.txt").exists() && src.join("new.txt").exists());
-        #[cfg(unix)]
-        {
-            assert_eq!((report.removed, report.kept.len()), (2, 3));
-            assert_eq!(fs::read_to_string(tmp.path().join("elsewhere")).unwrap(), "four");
-        }
+        // Unix keeps the hard-linked file; elsewhere it is deleted without being overwritten.
+        let expected = if cfg!(unix) { (2, 3) } else { (3, 2) };
+        assert_eq!((report.removed, report.kept.len()), expected);
+        assert_eq!(fs::read_to_string(tmp.path().join("elsewhere")).unwrap(), "four");
         assert!(remove_originals(&v, &[tmp.path().to_path_buf()], &mut no_progress()).is_err());
     }
 }

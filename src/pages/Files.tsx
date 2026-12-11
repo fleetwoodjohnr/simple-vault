@@ -48,7 +48,7 @@ async function pickAndImport(kind: 'files' | 'folder', parent: string | null) {
 async function removeOriginals(picked: Picked) {
   const ok = await confirm(
     'Delete the originals?',
-    `Deletes ${picked.paths.length === 1 ? picked.paths[0] : `the ${picked.paths.length} items you added`}. Only files whose exact contents are in the vault are deleted; anything else stays. They are overwritten once first, which cannot guarantee erasure on SSDs, snapshotting filesystems or synced folders. Deleted files do not go to the recycle bin.`,
+    `Deletes ${picked.paths.length === 1 ? picked.paths[0] : `the ${picked.paths.length} items you added`}. Only files whose exact contents are in the vault are deleted; anything else stays. This is not secure erasure: SSDs, snapshotting filesystems and synced folders can keep old copies. Deleted files do not go to the recycle bin.`,
     'Delete originals',
     true
   )
