@@ -35,7 +35,9 @@ password. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
-Download from [Releases](https://github.com/fleetwoodjohnr/simple-vault/releases).
+Download from [Releases](https://github.com/fleetwoodjohnr/simple-vault/releases). Take the
+file whose name starts `Simple-Vault_` (not `Simple-Vault-Reader_`, the separate viewer for
+opening packages, which the list shows first).
 
 | System | Files |
 |---|---|

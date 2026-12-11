@@ -1,6 +1,11 @@
 The first stable release of Simple Vault: a password manager and encrypted file vault that
 works entirely on your computer. No account, no cloud service, no telemetry.
 
+**Which file?** Take the one that starts `Simple-Vault_1.0.0_` for your system: `.AppImage`,
+`.deb` or `.rpm` on Linux, `-setup.exe` or `.msi` on Windows, `.dmg` on macOS. Files starting
+`Simple-Vault-Reader_` are the separate, smaller viewer for opening packages, and they are listed
+first because of the alphabet.
+
 **It has not had an independent security audit.** Keep another copy of anything you cannot
 afford to lose, and keep your recovery key: without it or your password, nobody can open a
 vault.
