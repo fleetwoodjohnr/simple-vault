@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod net;
 mod state;
 
 use simple_vault_core::config::Prefs;
@@ -83,6 +84,8 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(commands::update::Pending::default())
         .manage(AppState::new(paths))
         .manage(Picks::default())
         .manage(Ops::default())
@@ -215,6 +218,8 @@ fn main() {
             commands::backups::backup_list,
             commands::backups::backup_inspect,
             commands::backups::backup_restore,
+            commands::update::update_check,
+            commands::update::update_install,
         ])
         .build(tauri::generate_context!())
         .unwrap_or_else(|e| fatal("cannot start the user interface", e));

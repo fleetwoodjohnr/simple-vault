@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { listen } from '@tauri-apps/api/event'
 import { api, errorMessage, isCmdError } from '../lib/ipc'
-import type { Auth, Info, NodeInfo, Overview, Picked, Summary, Template, Ui, VaultStatus } from '../lib/types'
+import type { Auth, Info, NodeInfo, Overview, Picked, Summary, Template, Ui, UpdateStatus, VaultStatus } from '../lib/types'
 
 export type Page =
   | 'dashboard' | 'all' | 'passwords' | 'files' | 'folders' | 'notes' | 'cards' | 'identities' | 'ssh' | 'api' | 'otp'
@@ -39,6 +39,8 @@ interface State {
   dialog: Dialog | null
   /** Set after unlocking with a recovery key, until a new password is chosen. */
   recovered: { vault: string; code: string } | null
+  /** The result of the last update check. */
+  update: UpdateStatus | null
   /** A package being viewed, independent of any vault. */
   pkg: Picked | null
   /** Files dropped on the window, waiting for the current page to take them. */
@@ -60,6 +62,7 @@ export const useApp = create<State>(() => ({
   dark: false,
   toasts: [],
   progress: null,
+  update: null,
   recovered: null,
   ask: null,
   dialog: null,
@@ -213,4 +216,25 @@ export async function openIncoming(picked: Picked) {
     if (id) await selectVault(id)
   } else if (name.endsWith('.svbackup') || name.endsWith('.svbm')) set({ dialog: { kind: 'restore', source: picked } })
   else set({ page: 'encrypt', dropped: picked })
+}
+
+/** Checks for a new release. Automatic checks stay quiet unless there is something to say. */
+export async function checkForUpdates(automatic: boolean) {
+  try {
+    const status = await api.updateCheck(automatic)
+    if (!status) return
+    set({ update: status })
+    if (status.version) toast(`Simple Vault ${status.version} is available. See Settings.`, 'success')
+    else if (status.stale) toast('The release information has expired, so updates cannot be confirmed.', 'error')
+    else if (!automatic) toast('Simple Vault is up to date', 'success')
+  } catch (e) {
+    set({ update: null })
+    if (!automatic) toast(errorMessage(e), 'error')
+  }
+}
+
+export async function installUpdate() {
+  const version = get().update?.version
+  if (!version || !(await confirm(`Install ${version}?`, 'All vaults are locked, the app is replaced and restarts. Your vaults are not touched.', 'Install'))) return
+  await runOp('Downloading and verifying', (op) => api.updateInstall(op))
 }

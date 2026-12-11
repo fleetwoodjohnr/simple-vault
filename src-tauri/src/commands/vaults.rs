@@ -65,7 +65,7 @@ pub struct Info {
 pub fn app_info(state: State<'_, AppState>) -> Info {
     let config = state.config();
     Info {
-        version: env!("CARGO_PKG_VERSION"),
+        version: super::update::VERSION,
         platform: std::env::consts::OS,
         portable: state.paths.portable,
         default_folder: state.paths.data.display().to_string(),

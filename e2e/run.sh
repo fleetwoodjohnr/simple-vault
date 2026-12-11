@@ -29,5 +29,7 @@ if [ "$status" -ne 0 ]; then
   echo "--- last lines of $fix/driver.log ---"
   grep -v MESA "$fix/driver.log" | tail -n 40 || true
 fi
+# Keep only the screenshots after a clean run.
+[ "$status" -ne 0 ] || rm -rf "$fix/home" "$fix/work"
 echo "Screenshots: $fix/shots"
 exit $status

@@ -1,0 +1,32 @@
+# Flatpak, repackaged from the release's .deb (the same binary); the release workflow copies it
+# here as simple-vault.deb. Inside Flatpak the app doesn't update itself.
+id: dev.simplevault.desktop
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: simple-vault
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --share=network # update checks, and breach checks or sync only when switched on
+  - --filesystem=home # vaults, packages and backups are folders you choose
+  - --filesystem=/run/media
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --system-talk-name=org.freedesktop.login1 # lock on sleep and screen lock
+  - --talk-name=org.kde.StatusNotifierWatcher # tray icon
+modules:
+  - name: simple-vault
+    buildsystem: simple
+    sources:
+      - type: file
+        path: simple-vault.deb
+    build-commands:
+      - ar -x simple-vault.deb
+      - tar -xf data.tar.gz
+      - install -Dm755 usr/bin/simple-vault /app/bin/simple-vault
+      - install -Dm644 "usr/share/applications/Simple Vault.desktop" /app/share/applications/dev.simplevault.desktop.desktop
+      - sed -i 's/^Icon=.*/Icon=dev.simplevault.desktop/' /app/share/applications/dev.simplevault.desktop.desktop
+      - for s in 32x32 128x128 256x256@2; do install -Dm644 usr/share/icons/hicolor/$s/apps/simple-vault.png /app/share/icons/hicolor/$s/apps/dev.simplevault.desktop.png; done

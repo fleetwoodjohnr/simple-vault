@@ -7,11 +7,12 @@ import { Btn, Kbd, Segmented, Slider, Switch, cx, inputCls } from '../ui'
 import { allCommands, eventToShortcut, formatShortcut, shortcutFor } from '../app/commands'
 import { PAGES } from '../app/pages'
 import { Card, Page, Row } from '../app/shared'
-import { mutate, setUi, useApp } from '../app/store'
+import { checkForUpdates, installUpdate, mutate, run, setUi, useApp } from '../app/store'
 import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
 
 export function SettingsPage() {
   const info = useApp((s) => s.info)!
+  const update = useApp((s) => s.update)
   const [theme, setTheme] = useState(storedTheme())
   const [recording, setRecording] = useState<string | null>(null)
   const prefs = info.prefs
@@ -87,6 +88,47 @@ export function SettingsPage() {
           <Row title="Privacy mode" hint="Blur the window whenever it is not in front.">
             <Switch label="Privacy mode" checked={!!info.ui?.privacy} onChange={(privacy) => setUi({ privacy })} />
           </Row>
+        </Card>
+
+        <Card title="Updates">
+          {toggle('update_check', 'Check for updates automatically', 'Asks GitHub for the latest release. Nothing about you or your vaults is sent.')}
+          <Row title="Check every (hours)">
+            <input
+              key={prefs.update_interval_hours}
+              aria-label="Update check interval in hours"
+              type="number"
+              min={1}
+              className={cx(inputCls, '!w-24')}
+              defaultValue={prefs.update_interval_hours}
+              onBlur={(e) => {
+                const n = Math.max(1, Math.trunc(Number(e.target.value)) || 24)
+                if (n !== prefs.update_interval_hours) void save({ update_interval_hours: n })
+              }}
+            />
+          </Row>
+          <Row title="Channel" hint="Beta also receives pre-releases.">
+            <Segmented<Prefs['update_channel']>
+              label="Update channel"
+              value={prefs.update_channel}
+              options={[
+                { value: 'stable', label: 'Stable' },
+                { value: 'beta', label: 'Beta' },
+              ]}
+              onChange={(update_channel) => save({ update_channel })}
+            />
+          </Row>
+          <Row
+            title={update?.version ? `Version ${update.version} is available` : `This is version ${info.version}`}
+            hint={update?.blocked ?? (update?.stale ? 'The release information has expired.' : undefined)}
+          >
+            <Btn onClick={() => checkForUpdates(false)}>Check now</Btn>
+            {update?.version && !update.blocked && (
+              <Btn variant="primary" onClick={() => run(installUpdate)}>
+                Install…
+              </Btn>
+            )}
+          </Row>
+          {update?.notes && <p className="select-text whitespace-pre-wrap py-2 text-[12px] text-text-2">{update.notes}</p>}
         </Card>
 
         <Card title="Window">{toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')}</Card>

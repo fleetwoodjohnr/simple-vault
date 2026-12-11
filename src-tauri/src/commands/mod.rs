@@ -5,4 +5,5 @@
 pub mod backups;
 pub mod files;
 pub mod items;
+pub mod update;
 pub mod vaults;

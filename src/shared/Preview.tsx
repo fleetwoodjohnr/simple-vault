@@ -66,7 +66,8 @@ function Pdf({ data }: { data: ArrayBuffer }) {
     void (async () => {
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
       pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default
-      const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), enableXfa: false })
+      // No WebAssembly: the CSP forbids it, and the JavaScript decoders are enough for a preview.
+      const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), enableXfa: false, useWasm: false })
       destroy = () => void task.destroy()
       const doc = await task.promise
       const pages = Math.min(doc.numPages, 50)

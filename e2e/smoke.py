@@ -48,6 +48,23 @@ for name, text in files.items():
     open(os.path.join(folder, name), "w").write(text)
 single = os.path.join(source, "letter.txt")
 open(single, "w").write("Dear reader\n")
+
+
+def tiny_pdf(path):
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>",
+               b"<< /Length 24 >>\nstream\n0 0 1 rg 20 20 80 40 re f\nendstream"]
+    out, offsets = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+    table = b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"xref\n0 5\n0000000000 65535 f \n%strailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (table, len(out))
+    open(path, "wb").write(out)
+
+
+drawing = os.path.join(source, "drawing.pdf")
+tiny_pdf(drawing)
 package = os.path.join(work, "Documents.svpack")
 backup = os.path.join(work, "vault.svbackup")
 extracted = os.path.join(work, "extracted")
@@ -96,7 +113,7 @@ s.click(labelled("Folders", "button"))
 pick(folder)
 s.click(labelled("Add a folder"))
 s.wait(button("Documents"))
-pick(single)
+pick(single, drawing)
 s.click(button("Add files"))
 s.wait(says("letter.txt"))
 
@@ -107,6 +124,13 @@ s.wait("//*[@role='dialog']//strong[normalize-space(.)='plans']")
 s.shot("05-preview")
 s.keys("")
 s.click(button("Vault"))
+s.click("//button[.//span[normalize-space(text())='drawing.pdf']]")
+s.wait("//*[@role='dialog']//canvas[@aria-label='Page 1']", 60)
+time.sleep(1)
+pixel = s.js("const c = document.querySelector('canvas[aria-label=\\'Page 1\\']'); return Array.from(c.getContext('2d').getImageData(c.width * 0.3, c.height * 0.6, 1, 1).data)")
+assert pixel[:3] == [0, 0, 255], f"the PDF was not drawn: {pixel}"
+s.shot("05b-pdf")
+s.keys("\ue00c")
 
 step(8, "export an independent encrypted folder package")
 s.click(labelled("Select Documents"))

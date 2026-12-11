@@ -85,7 +85,9 @@
     "allow-backup-run-due",
     "allow-backup-list",
     "allow-backup-inspect",
-    "allow-backup-restore"
+    "allow-backup-restore",
+    "allow-update-check",
+    "allow-update-install"
   ],
   "windows": [
     "main"

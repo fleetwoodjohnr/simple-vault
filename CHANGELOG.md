@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 — first pre-release
+
+- Encrypted vaults with password, keyfile and recovery key, and security profiles.
+- Records with custom fields, history, attachments, tags and trash; password generator; one-time codes.
+- Encrypted files and folders with previews and versions.
+- Portable encrypted packages and Simple Vault Reader.
+- Full and incremental backups with verified restore.
+- Auto-lock, clipboard clearing, Security Center, integrity check, activity log.
+- Signed releases and in-app updates.

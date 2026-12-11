@@ -86,6 +86,8 @@ const COMMANDS: &[&str] = &[
     "backup_list",
     "backup_inspect",
     "backup_restore",
+    "update_check",
+    "update_install",
 ];
 
 /// The webview gets no shell, fs, http, opener or dialog access: files are picked by the backend.

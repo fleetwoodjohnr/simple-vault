@@ -44,6 +44,7 @@ export function Shell() {
   const vaultId = useApp((s) => s.vault)
   const page = useApp((s) => s.page)
   const pkg = useApp((s) => s.pkg)
+  const update = useApp((s) => !!s.update?.version)
   const vault = currentVault()
   const collapsed = !!info.ui?.nav?.collapsed
   const hidden = info.ui?.nav?.hidden ?? []
@@ -132,6 +133,7 @@ export function Shell() {
                 >
                   <p.icon className="size-4 shrink-0" />
                   {!collapsed && <span className="truncate">{p.label}</span>}
+                  {p.id === 'settings' && update && <span aria-label="Update available" className="ml-auto size-2 shrink-0 rounded-full bg-accent" />}
                 </button>
               </Tip>
             </li>

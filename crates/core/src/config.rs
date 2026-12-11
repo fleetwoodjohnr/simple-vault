@@ -77,7 +77,8 @@ impl Default for Prefs {
             close_to_tray: false,
             content_protection: true,
             update_check: true,
-            update_channel: "stable".into(),
+            // Pre-1.0 releases are betas, so a pre-1.0 copy follows the beta channel.
+            update_channel: if env!("CARGO_PKG_VERSION").starts_with("0.") { "beta" } else { "stable" }.into(),
             update_interval_hours: 24,
             breach_check: false,
             browser_integration: false,
@@ -98,6 +99,9 @@ pub struct Config {
     pub ui: serde_json::Value,
     /// Failed unlock attempts not yet written into the (locked) vault's log: id and time.
     pub failures: Vec<(String, i64)>,
+    pub update_last_check: i64,
+    /// Newest release information seen on each channel, so that older files are refused.
+    pub update_seen: std::collections::BTreeMap<String, i64>,
 }
 
 fn file(paths: &AppPaths) -> PathBuf {

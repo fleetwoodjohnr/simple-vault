@@ -62,15 +62,58 @@
     "license": "MIT OR Apache-2.0",
     "shortDescription": "Private, local-first password manager and encrypted file vault",
     "longDescription": "Simple Vault keeps passwords, secrets, files and folders in encrypted vaults on your computer, and makes portable password-protected packages. No account, cloud service or telemetry.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "copyright": "Simple Vault contributors",
     "createUpdaterArtifacts": false,
     "fileAssociations": [
-      { "ext": ["svpack"], "name": "Simple Vault package", "mimeType": "application/x-simple-vault-package", "role": "Editor" },
-      { "ext": ["svfile"], "name": "Simple Vault encrypted file", "mimeType": "application/x-simple-vault-file", "role": "Viewer" },
-      { "ext": ["svault"], "name": "Simple Vault vault", "mimeType": "application/x-simple-vault", "role": "Editor" },
-      { "ext": ["svbackup"], "name": "Simple Vault backup", "mimeType": "application/x-simple-vault-backup", "role": "Viewer" }
+      {
+        "ext": [
+          "svpack"
+        ],
+        "name": "Simple Vault package",
+        "mimeType": "application/x-simple-vault-package",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "svfile"
+        ],
+        "name": "Simple Vault encrypted file",
+        "mimeType": "application/x-simple-vault-file",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "svault"
+        ],
+        "name": "Simple Vault vault",
+        "mimeType": "application/x-simple-vault",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "svbackup"
+        ],
+        "name": "Simple Vault backup",
+        "mimeType": "application/x-simple-vault-backup",
+        "role": "Viewer"
+      }
     ]
   },
-  "plugins": {}
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc4MkUzMzM3NkE1OUQ0RTIKUldUaTFGbHFOek11ZUdVMXpxZ0hhTHZVVTJWcWhmd3d6SDNRM0QvS1JVNW1VajROVDB1UGpoUjMK",
+      "endpoints": [],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
 }

@@ -188,3 +188,4 @@ export interface Credential { password?: string; keyfile?: number | null; recove
 export interface Preview { created: number; records: number; files: number; bytes: number; recent: string[] }
 export interface Hit { vault: string; items: string[]; files: string[] }
 export interface Code { code: string; remaining: number | null; period: number | null }
+export interface UpdateStatus { current: string; version: string | null; notes: string | null; stale: boolean; blocked: string | null }

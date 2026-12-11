@@ -127,6 +127,9 @@ export const api = {
   backupList: (token: number) => call<{ path: string; created: number }[]>('backup_list', { token }),
   backupInspect: (token: number, credential: T.Credential, deep: boolean, op: number) =>
     call<T.Preview>('backup_inspect', { token, credential, deep, op }),
+  updateCheck: (automatic: boolean) => call<T.UpdateStatus | null>('update_check', { automatic }),
+  updateInstall: (op: number) => call<void>('update_install', { op }),
+
   backupRestore: (token: number, credential: T.Credential, folder: number | null, name: string, op: number) =>
     call<string>('backup_restore', { token, credential, folder, name, op }),
 }

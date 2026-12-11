@@ -6,7 +6,7 @@ import { configure, define, handleKeydown, runCommand } from './commands'
 import { Dialogs } from './Dialogs'
 import { PAGES, defaultKind } from './pages'
 import { Shell } from './Shell'
-import { get, go, isOpen, lockAll, refresh, run, set, setUi, startEvents, toast, ui, useApp } from './store'
+import { checkForUpdates, get, go, isOpen, lockAll, refresh, run, set, setUi, startEvents, toast, ui, useApp } from './store'
 import { applyScale, applyTheme, startTheme } from './theme'
 import { Welcome } from './Unlock'
 import { PackageView } from '../shared/PackageView'
@@ -74,7 +74,13 @@ export function App() {
         for (const r of await api.backupRunDue()) toast(r.error ? `Backup of ${r.vault} failed: ${r.error}` : `Backed up ${r.vault}`, r.error ? 'error' : 'success')
       })
     }, 60_000)
+    // The backend decides whether a check is due.
+    const updates = () => void checkForUpdates(true)
+    const first = setTimeout(updates, 5_000)
+    const hourly = setInterval(updates, 3_600_000)
     return () => {
+      clearTimeout(first)
+      clearInterval(hourly)
       events.forEach((e) => window.removeEventListener(e, activity))
       window.removeEventListener('keydown', handleKeydown, true)
       window.removeEventListener('contextmenu', noMenu)
