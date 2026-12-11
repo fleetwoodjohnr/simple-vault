@@ -21,6 +21,7 @@ pub mod safe;
 pub mod sync;
 pub mod update;
 pub mod vault;
+pub mod web;
 
 pub use simple_vault_crypto as crypto;
 pub use uuid::Uuid;
