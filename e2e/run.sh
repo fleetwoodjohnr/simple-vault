@@ -5,6 +5,8 @@
 #   e2e/run.sh
 #   E2E_X11_SHOTS=1 e2e/run.sh    screenshots of the X screen (ImageMagick); WebDriver screenshots
 #                                 can hang on Ubuntu 22.04
+# The browser extension is tested too when a Chromium that still allows --load-extension is
+# there: E2E_CHROMIUM, or Playwright's download.
 # Needs: tauri-driver (cargo install tauri-driver), WebKitWebDriver, Xvfb, dbus-run-session, python3, `npm ci`.
 set -eu
 cd "$(dirname "$0")/.."
@@ -31,8 +33,9 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u GNOME_KEYRING_CONTROL DISP
 driver=$!
 sleep 3
 status=0
+chromium=${E2E_CHROMIUM:-$(ls "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | tail -n 1)}
 x11=; [ -z "${E2E_X11_SHOTS:-}" ] || x11=":$(cat "$fix/display")"
-E2E_X11_SHOTS=$x11 E2E_KEYRING=$keyring python3 e2e/smoke.py "$target/debug/simple-vault" "$target/debug/simple-vault-reader" "$fix/shots" "$fix/work" "$fix/pick" || status=$?
+E2E_X11_SHOTS=$x11 E2E_KEYRING=$keyring E2E_CHROMIUM=$chromium python3 e2e/smoke.py "$target/debug/simple-vault" "$target/debug/simple-vault-reader" "$fix/shots" "$fix/work" "$fix/pick" || status=$?
 if [ "$status" -ne 0 ]; then
   echo "--- last lines of $fix/driver.log ---"
   grep -v MESA "$fix/driver.log" | tail -n 40 || true

@@ -197,6 +197,7 @@ jobs:
           cargo install cargo-cyclonedx --locked
           cargo cyclonedx --format json
           for f in $(git ls-files --others --exclude-standard -- '*.cdx.json' ':!release/' ':!parts/'); do cp "$f" "release/sbom-cargo-$(basename "$f")"; done
+          (cd extension && zip -qr "../release/Simple-Vault-extension_$(node -p 'require("../package.json").version').zip" .)
           (cd release && sha256sum -- * > ../SHA256SUMS) && mv SHA256SUMS release/
       - if: github.ref_type == 'tag'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

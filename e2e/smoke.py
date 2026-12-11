@@ -5,6 +5,7 @@ Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
 import filecmp, os, subprocess, sys, time
 
 import xkeys
+import browser
 import dav
 from wd import Session
 
@@ -372,6 +373,81 @@ def environment_of(program):
 
 
 env = environment_of(app)
+
+
+def browser_extension(chrome):
+    """Connect the extension, save a login from a page, fill it back, then turn it all off."""
+    manifest = os.path.join(env["HOME"], ".config/chromium/NativeMessagingHosts/dev.simplevault.browser.json")
+    os.makedirs(os.path.join(env["HOME"], ".config/chromium"), exist_ok=True)
+    switch = "//button[@role='switch'][@aria-label='Browser integration']"
+    s.click(labelled("Settings", "button"))
+    s.click(switch)
+    s.type_into("(//*[@role='dialog']//input[@aria-label='Master password'])[last()]", NEW_PASSWORD)
+    s.click("//*[@role='dialog']//button[normalize-space(.)='OK']")
+    s.wait(says("Chromium"), 120)
+    assert os.path.isfile(manifest), manifest
+
+    url = browser.site()
+    b = browser.Browser(chrome, env, work)
+    try:
+        page = b.open(url)
+        extension = f"chrome-extension://{browser.EXTENSION_ID}/popup.html"
+        helper = b.open(extension)
+        tab = b.run(helper, "chrome.tabs.query({url: 'http://127.0.0.1/*'}).then(t => t[0].id)")
+        popup = b.open(f"{extension}?tab={tab}")
+        b.click(popup, "Connect")
+        code = b.wait(popup, "document.querySelector('.code')?.textContent")
+        s.wait(says(code), 30)
+        s.shot("14-pairing")
+        s.click("//*[@role='dialog']//button[normalize-space(.)='Allow']")
+        b.shows(popup, "No login saved for this site.")
+
+        fields = "[document.querySelector('[name=username]').value, document.querySelector('[name=password]').value]"
+        typed = ["me@example.com", "typed into the page"]
+        b.run(page, f"document.querySelector('[name=username]').value = {typed[0]!r}; document.querySelector('[name=password]').value = {typed[1]!r}")
+        b.click(popup, "Save the login on this page…")
+        # Two vaults are unlocked; save into the one the app is showing.
+        b.wait(popup, "(() => { const s = document.querySelector('select'); const o = [...(s?.options ?? [])].find(o => o.text === 'Fetched'); if (o) s.value = o.value; return !!o })()")
+        b.click(popup, "Save login")
+        b.shows(popup, "Saved in Simple Vault.")
+
+        b.run(page, "document.forms[0].reset()")
+        b.click(popup, "Fill")
+        b.shows(popup, "Filled in.")
+        assert b.run(page, fields) == typed, b.run(page, fields)
+        framed = b.run(page, "[...frames[0].document.querySelectorAll('input')].map(i => i.value)")
+        assert framed == ["", ""], f"the frame was filled: {framed}"
+        b.click(popup, "Fill a new password")
+        b.shows(popup, "New password filled in.")
+        fresh = b.run(page, fields)[1]
+        assert len(fresh) >= 16 and fresh != typed[1]
+        b.click(popup, "Save the login on this page…")
+        b.click(popup, "Update password")
+        b.shows(popup, "Saved in Simple Vault.")
+        b.run(page, "document.forms[0].reset()")
+        b.click(popup, "Fill")
+        b.shows(popup, "Filled in.")
+        assert b.run(page, fields) == [typed[0], fresh]
+
+        s.click(labelled("Settings", "button"))
+        s.wait(says("Chrome or Chromium"), 30)
+        s.shot("15-browser")
+        s.click(switch)
+        s.wait(switch + "[@aria-checked='false']", 30)
+        assert not os.path.exists(manifest)
+        b.run(popup, "location.reload()")
+        b.wait(popup, "/browser integration/i.test(document.body.innerText)")
+    finally:
+        b.close()
+    s.click(labelled("All Items", "button"))
+    s.wait(says("127.0.0.1"), 30)
+
+
+if os.environ.get("E2E_CHROMIUM"):
+    browser_extension(os.environ["E2E_CHROMIUM"])
+else:
+    print("browser extension: SKIPPED, no Chromium (set E2E_CHROMIUM)")
+
 # Lock while a sync is stuck on the server: the lock screen must not wait for it.
 s.click(labelled("Security Center", "button"))
 s.click("//button[@role='switch'][@aria-label='Lock when the window is minimized']")

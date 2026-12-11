@@ -58,6 +58,14 @@ const TOPICS = {
       'Changes made on both sides are kept; a record changed twice appears with a "conflicting copy". Sync is not a backup: keep one as well.',
     ],
   },
+  browser: {
+    title: 'Browser extension',
+    text: [
+      'Load the extension from the release download, turn on Browser integration in Settings, then press Connect in the extension. Linux only, and experimental.',
+      'Click the Simple Vault button on a login page to fill it, fill a one-time code, make a new password or save what you typed. Nothing happens until you click.',
+      'It offers a login only on the site it was saved for. A warning about a lookalike address means the page is a different site: do not type your password there.',
+    ],
+  },
   recovery: {
     title: 'Recovery key',
     text: [

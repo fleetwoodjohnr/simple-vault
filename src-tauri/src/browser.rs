@@ -129,7 +129,10 @@ fn respond(state: &AppState, message: Message, approve: &dyn Fn(&str, &str) -> b
         Request::Generate => Ok(json!({ "password": *generate(&Recipe::default())?.value })),
         Request::Matches { url } => {
             let (mut vaults, mut logins, mut warning, mut busy) = (Vec::new(), Vec::new(), None, false);
-            for entry in config.vaults.iter().filter(|v| state.is_open(&v.id)) {
+            let mut open: Vec<_> = config.vaults.iter().filter(|v| state.is_open(&v.id)).collect();
+            // New logins are offered to the first vault: make that the default one.
+            open.sort_by_key(|v| config.prefs.default_vault.as_deref() != Some(&v.id));
+            for entry in open {
                 vaults.push(json!({ "id": entry.id, "name": entry.name() }));
                 let looked = state.try_with(&entry.id, |v| Ok((web::suggestions(v, &url), web::warning(v, &url))));
                 let Ok((found, warned)) = looked else {

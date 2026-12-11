@@ -21,11 +21,12 @@ another copy of anything you cannot afford to lose.
 | Command line | `simple-vault-cli` (in the portable archives): create, unlock, encrypt, package, verify, back up, restore, generate; passwords are prompted, never arguments |
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested only against a stand-in server, **not a real one**. A folder synced by another program also works |
+| Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak or Snap cannot use it. Not in any extension store |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
 | Updates | Signed releases. The AppImage updates itself (checked from 0.1.0 to 0.1.1 as published, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
 
-**Not there yet:** browser extensions, virtual drives, biometrics and security keys. See [ROADMAP.md](ROADMAP.md).
+**Not there yet:** virtual drives, biometrics and security keys. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -43,6 +44,18 @@ has only been checked to start. No other distribution has been tried. The Arch p
 untested. Windows and macOS builds are compiled and unit-tested by CI and have **never been run
 by a person**. There are no code-signing certificates: Windows and macOS will warn that the
 publisher is unknown.
+
+### Browser extension
+
+1. Download `Simple-Vault-extension_<version>.zip` and unpack it into a folder you will keep.
+2. Chromium, Chrome, Edge, Brave: open the extensions page, turn on developer mode, choose
+   *Load unpacked* and pick that folder. Firefox: `about:debugging` → *This Firefox* → *Load
+   Temporary Add-on*; it is forgotten when Firefox closes, because it is not signed by Mozilla.
+3. In Simple Vault turn on Settings → *Browser integration*, restart the browser, then press
+   *Connect* in the extension and allow it in the app if the two codes match.
+
+It acts only when you click it, fills only the page's own fields (never fields inside frames),
+and does not ask to save after you submit a form: use *Save the login on this page* first.
 
 ### Verify a download
 

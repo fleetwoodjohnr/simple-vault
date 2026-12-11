@@ -5,7 +5,8 @@ Planned before 1.0, none of it in the current release:
 - Try imports against real exports from each supported product.
 - Windows Hello and FIDO2 security keys (experimental).
 - A compact quick-access window for copying without opening the main one.
-- Browser extensions; virtual drives (Linux, Windows).
+- Virtual drives (Linux, Windows).
+- Browser extension: try it in Chrome, Edge, Brave and Firefox; support Windows and macOS; store listings.
 - Try WebDAV and S3 sync against real servers; reclaim space on them.
 - Fuzzing, large-file testing, distribution testing.
 - A tray icon in the Flatpak (its runtime has no appindicator library).

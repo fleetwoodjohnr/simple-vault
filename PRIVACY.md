@@ -18,6 +18,13 @@ your computer. The Reader makes no network requests at all.
 
 "Open website" on a record opens your browser at that address.
 
+## Browser extension
+
+Off until you turn it on. It talks only to the app on this computer, never to the network. It
+sees the address of a page when you click it, and keeps a connection token in the browser's
+extension storage. The app records each connected browser's name, date and a hash of that token
+in its settings file.
+
 ## On your computer
 
 - Vaults, packages and backups are encrypted. What an observer of those files can still learn is
