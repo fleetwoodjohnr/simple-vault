@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/crypto"]
+members = ["crates/crypto", "crates/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ repository = "https://github.com/fleetwoodjohnr/simple-vault"
 
 [workspace.dependencies]
 simple-vault-crypto = { path = "crates/crypto" }
+simple-vault-core = { path = "crates/core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

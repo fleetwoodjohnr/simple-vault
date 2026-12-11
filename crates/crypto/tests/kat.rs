@@ -1,6 +1,8 @@
 //! Known-answer tests: the primitives against published vectors, and the stream format against
 //! a by-hand reconstruction from FILE_FORMAT.md.
 
+#![allow(clippy::unwrap_used)]
+
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes128Gcm, Aes256Gcm};
 use chacha20poly1305::{ChaCha20Poly1305, XChaCha20Poly1305};
