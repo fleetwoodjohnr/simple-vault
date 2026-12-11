@@ -90,7 +90,7 @@ export function Unlock() {
         <Btn variant="primary" type="submit" className="w-full" disabled={busy || !password || (!recovery && !!peek?.keyfile && !keyfile)}>
           {busy ? 'Unlocking…' : 'Unlock'}
         </Btn>
-        {peek?.slots.some((s) => s.kind === 'device') && (
+        {peek?.slots.some((s) => s.kind === 'device' && s.here) && (
           <Btn type="button" className="w-full" disabled={busy} onClick={() => void withKeyring()}>
             Unlock with the system keyring
           </Btn>

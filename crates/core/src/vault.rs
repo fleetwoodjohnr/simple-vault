@@ -417,6 +417,16 @@ impl Vault {
     /// Merges snapshots written by other devices since this vault was loaded.
     pub fn refresh(&mut self) -> Result<bool> {
         let mut changed = false;
+        // A password or unlock method changed on another computer. One that doesn't verify with
+        // our key (rotated elsewhere, or half copied) is left for `save` to refuse.
+        if let Ok(bytes) = read_header_bytes(&self.dir)
+            && let Ok(header) = Header::parse(&bytes)
+            && header.verify(&bytes, &self.master).is_ok()
+            && header.slots.iter().map(|s| s.id).ne(self.header.slots.iter().map(|s| s.id))
+        {
+            self.header = header;
+            changed = true;
+        }
         for name in self.snapshot_names()? {
             if self.seen.contains(&name) {
                 continue;
@@ -554,6 +564,7 @@ impl Vault {
 
     /// Replaces the master password (and keyfile requirement). Stored data is not re-encrypted.
     pub fn change_password(&mut self, password: &[u8], keyfile: Option<&Key>, kdf: Kdf, hardware: Option<(&Key, Vec<u8>)>) -> Result<()> {
+        self.refresh()?;
         if password.is_empty() {
             return Err(Error::invalid("a master password is required"));
         }
@@ -574,6 +585,7 @@ impl Vault {
 
     /// Creates a new recovery code, revoking any earlier one for this vault.
     pub fn new_recovery(&mut self) -> Result<Zeroizing<String>> {
+        self.refresh()?;
         let (code, secret) = new_recovery_code();
         let slot = Slot::new(
             SlotKind::Recovery,
@@ -596,6 +608,7 @@ impl Vault {
 
     /// Adds an unlock method backed by a high-entropy secret.
     pub fn add_secret_slot(&mut self, kind: SlotKind, label: &str, secret: &Key, extra: Vec<u8>) -> Result<[u8; 16]> {
+        self.refresh()?;
         if kind == SlotKind::Password {
             return Err(Error::invalid("use change_password"));
         }
@@ -610,6 +623,7 @@ impl Vault {
     }
 
     pub fn remove_slot(&mut self, id: &[u8; 16]) -> Result<()> {
+        self.refresh()?;
         let mut header = self.header.clone();
         let index = header.slots.iter().position(|s| &s.id == id).ok_or(Error::NotFound("unlock method"))?;
         if header.slots[index].kind == SlotKind::Password {

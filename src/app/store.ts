@@ -141,8 +141,9 @@ export async function run<T>(action: () => Promise<T> | T): Promise<T | undefine
     return await action()
   } catch (e) {
     if (isCmdError(e) && e.code === 'cancelled') return undefined
+    // Locked underneath us: the lock screen says it better than a message.
     if (isCmdError(e) && e.code === 'locked') await refresh()
-    toast(errorMessage(e), 'error')
+    else toast(errorMessage(e), 'error')
     return undefined
   }
 }
@@ -202,6 +203,7 @@ export async function startEvents() {
     set({ ask: null })
     await run(refresh)
   })
+  await listen('changed', () => run(refresh))
   await listen<{ op: number; done: number; total: number }>('progress', ({ payload }) => {
     const p = get().progress
     if (p && p.op === payload.op) set({ progress: { ...p, done: payload.done, total: payload.total } })

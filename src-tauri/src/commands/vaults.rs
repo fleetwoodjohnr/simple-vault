@@ -248,6 +248,8 @@ pub struct SlotInfo {
     kind: SlotKind,
     label: String,
     created: i64,
+    /// False for another computer's keyring slot.
+    here: bool,
 }
 
 #[derive(Serialize)]
@@ -259,7 +261,7 @@ pub struct Peek {
     slots: Vec<SlotInfo>,
 }
 
-fn peek(header: &simple_vault_core::vault::Header) -> Peek {
+fn peek(header: &simple_vault_core::vault::Header, device: &str) -> Peek {
     let pw = header.password_slot();
     Peek {
         cipher: header.cipher.name(),
@@ -274,6 +276,7 @@ fn peek(header: &simple_vault_core::vault::Header) -> Peek {
                 kind: s.kind,
                 label: s.label.clone(),
                 created: s.created,
+                here: s.usable_on(device),
             })
             .collect(),
     }
@@ -283,7 +286,7 @@ fn peek(header: &simple_vault_core::vault::Header) -> Peek {
 #[tauri::command]
 pub fn vault_peek(state: State<'_, AppState>, id: String) -> CmdResult<Peek> {
     let path = state.config().vault(&id)?.path.clone();
-    Ok(peek(&read_header(&path)?))
+    Ok(peek(&read_header(&path)?, &state.config().device))
 }
 
 /// Common to every unlock method: throttling, failure counting and first-run chores.
@@ -382,10 +385,11 @@ pub struct Overview {
 
 #[tauri::command]
 pub fn vault_overview(state: State<'_, AppState>, id: String) -> CmdResult<Overview> {
+    let device = state.config().device;
     state.with(&id, |v| {
         let live_items = || v.catalog.items.values().filter(|i| i.meta.trashed.is_none());
         let live_nodes = || v.catalog.nodes.values().filter(|n| n.meta.trashed.is_none());
-        let p = peek(v.header());
+        let p = peek(v.header(), &device);
         Ok(Overview {
             records: live_items().count(),
             passwords: live_items().filter(|i| i.password().is_some()).count(),

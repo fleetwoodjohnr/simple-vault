@@ -173,9 +173,18 @@ pub fn watch_session(app: AppHandle) {
 /// hidden window cannot keep a vault open.
 pub fn watch_idle(app: AppHandle) {
     std::thread::spawn(move || {
+        let mut tick = 0u8;
         loop {
+            tick = (tick + 1) % 6;
             std::thread::sleep(Duration::from_secs(5));
             let state = app.state::<AppState>();
+            // Changes another computer made, arriving through a synced folder.
+            if tick == 0 {
+                let changed = state.open_ids().iter().filter(|id| state.with(id, |v| Ok(v.refresh()?)).unwrap_or(false)).count();
+                if changed > 0 {
+                    let _ = app.emit("changed", ());
+                }
+            }
             // A running import or export counts as use.
             if app.state::<Ops>().busy() {
                 state.active();

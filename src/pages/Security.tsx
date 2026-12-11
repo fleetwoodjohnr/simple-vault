@@ -149,13 +149,13 @@ export function Security() {
           {overview.slots
             .filter((x) => x.kind !== 'password' && x.kind !== 'recovery')
             .map((slot) => (
-              <Row key={slot.id} title={SLOT_NAMES[slot.kind]} hint={`Added ${date(slot.created)}`}>
-                <IconBtn label={`Remove ${SLOT_NAMES[slot.kind]}`} size="sm" onClick={() => run(() => removeSlot(slot))}>
+              <Row key={slot.id} title={slot.here ? SLOT_NAMES[slot.kind] : `${SLOT_NAMES[slot.kind]} (another computer)`} hint={`Added ${date(slot.created)}`}>
+                <IconBtn label={`Remove ${SLOT_NAMES[slot.kind]}${slot.here ? '' : ' (another computer)'}`} size="sm" onClick={() => run(() => removeSlot(slot))}>
                   <Trash2 className="size-3.5" />
                 </IconBtn>
               </Row>
             ))}
-          {!overview.slots.some((x) => x.kind === 'device') && (
+          {!overview.slots.some((x) => x.kind === 'device' && x.here) && (
             <Row
               title="System keyring unlock"
               hint={

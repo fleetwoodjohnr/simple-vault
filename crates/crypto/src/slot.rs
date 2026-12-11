@@ -104,6 +104,12 @@ impl Slot {
         self.kind == SlotKind::Password && !self.extra.is_empty()
     }
 
+    /// Whether this slot can work on the computer `device`. A keyring slot records which computer
+    /// holds its key (empty in vaults from 0.1.1, which did not).
+    pub fn usable_on(&self, device: &str) -> bool {
+        self.kind != SlotKind::Device || self.extra.is_empty() || self.extra == device.as_bytes()
+    }
+
     fn kek(&self, factors: &Factors) -> Result<Key> {
         let mut ikm = Zeroizing::new(Vec::with_capacity(96));
         match (&factors.primary, self.kind) {

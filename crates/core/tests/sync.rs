@@ -6,10 +6,10 @@
 use std::fs;
 use std::path::Path;
 
-use simple_vault_core::crypto::{Cipher, Factors, Profile, SlotKind};
+use simple_vault_core::crypto::{Cipher, Factors, Key, Profile, SlotKind};
 use simple_vault_core::files::{self, OnConflict};
 use simple_vault_core::items::{self, ItemInput};
-use simple_vault_core::vault::{CreateOptions, Vault};
+use simple_vault_core::vault::{CreateOptions, HEADER_FILE, Vault};
 
 fn open(dir: &Path, device: &str) -> Vault {
     Vault::unlock(dir, SlotKind::Password, &Factors::password(b"password"), device).unwrap()
@@ -81,4 +81,45 @@ fn offline_changes_on_two_computers_all_survive() {
         sync(&a, &b);
         sync(&b, &a);
     }
+}
+
+#[test]
+fn another_computers_header_changes_are_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut on_a, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
+    sync(&a, &b);
+    let mut on_b = open(&b, "bbbbbbbb");
+
+    // A turns on keyring unlock; the sync tool replaces B's header while B has the vault open.
+    on_a.add_secret_slot(SlotKind::Device, "keyring", &Key::random(), b"aaaaaaaa".to_vec()).unwrap();
+    fs::copy(a.join(HEADER_FILE), b.join(HEADER_FILE)).unwrap();
+    on_b.add_secret_slot(SlotKind::Device, "keyring", &Key::random(), b"bbbbbbbb".to_vec()).unwrap();
+
+    let usable = |device: &str| on_b.header().slots.iter().filter(|s| s.kind == SlotKind::Device && s.usable_on(device)).count();
+    assert_eq!((usable("aaaaaaaa"), usable("bbbbbbbb")), (1, 1));
+}
+
+#[test]
+fn files_that_resurface_after_a_long_time_bring_nothing_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, old) = (tmp.path().join("a"), tmp.path().join("old"));
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut vault, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
+    let kept = save(&mut vault, None, "kept");
+    let doomed = save(&mut vault, None, "purged");
+    sync(&a, &old);
+    items::set_trashed(&mut vault, &[doomed], true).unwrap();
+    items::purge(&mut vault, &[doomed]).unwrap();
+    save(&mut vault, Some(kept), "kept, newer");
+    // More saves than a snapshot's history remembers.
+    for _ in 0..300 {
+        vault.save().unwrap();
+    }
+    drop(vault);
+    sync(&old, &a);
+
+    let vault = open(&a, "aaaaaaaa");
+    assert_eq!(titles(&vault), ["kept, newer"]);
 }

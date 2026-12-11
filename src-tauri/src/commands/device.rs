@@ -36,11 +36,12 @@ pub async fn keyring_available() -> CmdResult<bool> {
 #[tauri::command]
 pub async fn vault_enable_keyring(app: AppHandle, id: String, auth: Reauth) -> CmdResult<()> {
     blocking(move || {
+        let computer = app.state::<AppState>().config().device.into_bytes();
         app.state::<AppState>().with(&id, |v| {
             auth.check(&app, v)?;
             let secret = Key::random();
             let text = Zeroizing::new(secret.bytes().iter().map(|b| format!("{b:02x}")).collect::<String>());
-            let slot = v.add_secret_slot(SlotKind::Device, "System keyring", &secret, Vec::new())?;
+            let slot = v.add_secret_slot(SlotKind::Device, "System keyring", &secret, computer)?;
             if let Err(e) = keyring::set(&account(&slot), &text) {
                 v.remove_slot(&slot)?;
                 return Err(CmdError::new("keyring", format!("the system keyring did not accept the key: {e}")));

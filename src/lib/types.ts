@@ -139,7 +139,7 @@ export interface Settings {
   modified: number
 }
 
-export interface SlotInfo { id: string; kind: 'password' | 'recovery' | 'device' | 'hello' | 'fido2'; label: string; created: number }
+export interface SlotInfo { id: string; kind: 'password' | 'recovery' | 'device' | 'hello' | 'fido2'; label: string; created: number; here: boolean }
 export interface VaultPeek { cipher: string; kdf: Kdf | null; keyfile: boolean; hardware: boolean; slots: SlotInfo[] }
 
 export interface Overview {
