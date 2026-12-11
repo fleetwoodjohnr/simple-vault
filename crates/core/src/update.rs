@@ -6,6 +6,17 @@
 //! refuses to install from expired information, never goes back a version, and only installs
 //! downloads whose hash the file names.
 
+pub const RELEASES: &str = "https://github.com/fleetwoodjohnr/simple-vault/releases";
+
+/// The active release key and a spare, so that the active one can be replaced.
+pub const KEYS: [&str; 2] =
+    [include_str!("../../../src-tauri/update-keys/active.pub"), include_str!("../../../src-tauri/update-keys/spare.pub")];
+
+/// Where a channel's signed release information lives. 0.x releases are on `beta`.
+pub fn feed(channel: &str) -> String {
+    if channel == "beta" { format!("{RELEASES}/download/channel-beta") } else { format!("{RELEASES}/latest/download") }
+}
+
 use std::collections::BTreeMap;
 
 use data_encoding::BASE64;

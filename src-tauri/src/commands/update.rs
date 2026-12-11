@@ -16,11 +16,6 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::state::{AppState, lock};
 
-const RELEASES: &str = "https://github.com/fleetwoodjohnr/simple-vault/releases";
-
-/// The active release key and a spare, so that the active one can be replaced.
-const KEYS: [&str; 2] = [include_str!("../../update-keys/active.pub"), include_str!("../../update-keys/spare.pub")];
-
 /// This copy's version. The update rehearsal builds the same source as two different versions.
 pub const VERSION: &str = match option_env!("SIMPLE_VAULT_REHEARSAL_VERSION") {
     Some(v) => v,
@@ -52,17 +47,13 @@ const _: () = assert!(
 );
 
 fn base(channel: &str) -> String {
-    match option_env!("SIMPLE_VAULT_UPDATE_BASE") {
-        Some(base) => base.to_string(),
-        None if channel == "beta" => format!("{RELEASES}/download/channel-beta"),
-        None => format!("{RELEASES}/latest/download"),
-    }
+    option_env!("SIMPLE_VAULT_UPDATE_BASE").map_or_else(|| update::feed(channel), str::to_string)
 }
 
 fn keys() -> Vec<&'static str> {
     match option_env!("SIMPLE_VAULT_UPDATE_KEY") {
         Some(key) => vec![key],
-        None => KEYS.to_vec(),
+        None => update::KEYS.to_vec(),
     }
 }
 

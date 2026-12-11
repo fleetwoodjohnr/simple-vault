@@ -77,6 +77,19 @@ jobs:
             [ -f "$bin" ] || bin="$bin.exe"
             if grep -a -q SIMPLE_VAULT_E2E_PICK "$bin"; then echo "test hooks found in $bin"; exit 1; fi
           done
+      # Ships inside the portable archives; macOS gets its own archive.
+      - name: Command-line tool
+        run: |
+          if [ "${{ runner.os }}" = macOS ]; then
+            for target in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release --locked -p simple-vault-cli --target "$target"; done
+            mkdir -p cli
+            lipo -create -output cli/simple-vault-cli target/aarch64-apple-darwin/release/simple-vault-cli target/x86_64-apple-darwin/release/simple-vault-cli
+            codesign -s - cli/simple-vault-cli
+            version=$(node -p "require('./package.json').version")
+            tar -C cli -czf "out/Simple-Vault-CLI_${version}_${{ matrix.build }}.tar.gz" simple-vault-cli
+          else
+            cargo build --release --locked -p simple-vault-cli --target ${{ matrix.target }}
+          fi
       - name: Portable archives
         if: runner.os != 'macOS'
         run: |
@@ -85,12 +98,12 @@ jobs:
           mkdir -p portable reader-portable
           case "${{ runner.os }}" in
             Windows)
-              cp "$release/simple-vault.exe" portable/ && cp "$release/simple-vault-reader.exe" reader-portable/
+              cp "$release/simple-vault.exe" "$release/simple-vault-cli.exe" portable/ && cp "$release/simple-vault-reader.exe" reader-portable/
               touch portable/simple-vault.portable
               (cd portable && 7z a -bso0 "../out/Simple-Vault_${version}_${{ matrix.build }}-portable.zip" .)
               (cd reader-portable && 7z a -bso0 "../out/Simple-Vault-Reader_${version}_${{ matrix.build }}-portable.zip" .) ;;
             Linux)
-              cp "$release/simple-vault" LICENSE-MIT LICENSE-APACHE portable/ && cp "$release/simple-vault-reader" LICENSE-MIT LICENSE-APACHE reader-portable/
+              cp "$release/simple-vault" "$release/simple-vault-cli" LICENSE-MIT LICENSE-APACHE portable/ && cp "$release/simple-vault-reader" LICENSE-MIT LICENSE-APACHE reader-portable/
               touch portable/simple-vault.portable
               tar -C portable -czf "out/Simple-Vault_${version}_${{ matrix.build }}-portable.tar.gz" .
               tar -C reader-portable -czf "out/Simple-Vault-Reader_${version}_${{ matrix.build }}-portable.tar.gz" . ;;

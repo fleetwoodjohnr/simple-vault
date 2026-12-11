@@ -18,11 +18,12 @@ another copy of anything you cannot afford to lose.
 | Health | Weak, reused, duplicate, expired and overdue passwords; breach check only when you ask |
 | Files | Encrypted import and export, folders, previews, versions, trash |
 | Packages | Password-protected `.svpack` / `.svfile`, opened by Simple Vault or the free **Simple Vault Reader** |
+| Command line | `simple-vault-cli` (in the portable archives): create, unlock, encrypt, package, verify, back up, restore, generate; passwords are prompted, never arguments |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
 | Updates | Signed releases. The AppImage updates itself (rehearsed on Linux); Windows and macOS installs are built to, **untested**; system packages only notify |
 
-**Not there yet:** browser extensions, command-line tool, virtual drives, built-in sync, biometrics and security
+**Not there yet:** browser extensions, virtual drives, built-in sync, biometrics and security
 keys. See [ROADMAP.md](ROADMAP.md).
 
 ## Install

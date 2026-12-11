@@ -43,6 +43,14 @@ fn receive(app: &AppHandle, args: Vec<String>, cwd: &std::path::Path) {
     }
 }
 
+/// `--lock-all` or `--lock=<vault id>`, sent by the command-line tool. `None` inside means all.
+fn lock_request(args: &[String]) -> Option<Option<Vec<String>>> {
+    args.iter().find_map(|a| match a.as_str() {
+        "--lock-all" => Some(None),
+        a => a.strip_prefix("--lock=").map(|id| Some(vec![id.to_string()])),
+    })
+}
+
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItemBuilder::with_id("open", "Open Simple Vault").build(app)?;
     let generate = MenuItemBuilder::with_id("generate", "Generate a password").build(app)?;
@@ -79,6 +87,11 @@ fn main() {
     let app = tauri::Builder::default()
         // Must be first, so a second launch hands its files to this one.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(ids) = lock_request(&args) {
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || state::lock(&app, ids, "command line"));
+                return;
+            }
             show(app);
             receive(app, args, std::path::Path::new(&cwd));
         }))
@@ -91,6 +104,10 @@ fn main() {
         .manage(Ops::default())
         .manage(Packages::default())
         .setup(|app| {
+            // Reaching here with a lock request means no copy was running: nothing is unlocked.
+            if lock_request(&std::env::args().collect::<Vec<_>>()).is_some() {
+                std::process::exit(0);
+            }
             let handle = app.handle().clone();
             apply_window_prefs(&handle, &handle.state::<AppState>().config().prefs);
             if let Err(e) = tray(&handle) {
