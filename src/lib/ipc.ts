@@ -108,6 +108,8 @@ export const api = {
   importApply: (id: string, source: T.ImportSource, duplicates: string, leaveOut: number[]) =>
     call<T.Imported>('import_apply', { id, source, duplicates, leaveOut }),
   exportRecords: (id: string, request: T.ExportRequest, auth: T.Auth) => call<string>('export_records', { id, export: request, auth }),
+  healthCheck: (id: string) => call<T.Finding[]>('health_check', { id }),
+  healthBreaches: (id: string, op: number) => call<T.Breached[]>('health_breaches', { id, op }),
   packageCreate: (
     pkg: {
       source: number | null

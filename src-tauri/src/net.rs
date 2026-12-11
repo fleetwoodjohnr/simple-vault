@@ -1,5 +1,5 @@
 //! The only outbound requests the app itself makes, all from the backend: update information
-//! (and later, only when switched on, breach checks and sync). The window has no network access.
+//! and, only when the person asks, the breach check (later also sync). The window has no network access.
 
 use std::time::Duration;
 
@@ -16,5 +16,6 @@ pub fn get(url: &str, limit: u64) -> CmdResult<Vec<u8>> {
         .build()
         .into();
     let failed = |e: ureq::Error| CmdError::new("network", e.to_string());
-    agent.get(url).call().map_err(failed)?.body_mut().with_config().limit(limit).read_to_vec().map_err(failed)
+    // The header asks the breach service to hide the response size; nothing else reads it.
+    agent.get(url).header("Add-Padding", "true").call().map_err(failed)?.body_mut().with_config().limit(limit).read_to_vec().map_err(failed)
 }

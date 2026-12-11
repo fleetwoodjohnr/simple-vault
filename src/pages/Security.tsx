@@ -9,6 +9,7 @@ import { Btn, Field, IconBtn, Modal, Switch, inputCls, cx } from '../ui'
 import { Card, KeyfilePicker, NewPassword, Page, Row, StrengthPicker } from '../app/shared'
 import { askAuth, askText, confirm, currentVault, go, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
 import { BackupDialog } from './Vaults'
+import { Health } from './Health'
 
 export interface Advice {
   text: string
@@ -122,6 +123,8 @@ export function Security() {
             </ul>
           )}
         </Card>
+
+        <Health vault={vault.id} />
 
         <Card title="Encryption">
           <Row title={overview.cipher} hint={overview.kdf ? kdfText(overview.kdf) : undefined}>

@@ -237,6 +237,10 @@ s.wait(says("Example account"))
 
 step(13, "change the master password")
 s.click(labelled("Security Center", "button"))
+# The imported "pw-one" is weak; the generated password is not.
+s.click("//summary[contains(., 'Weak passwords')]")
+s.wait(says("Imported one"))
+s.shot("10b-health")
 s.click(button("Change password…"))
 s.type_into(field("Current master password"), PASSWORD)
 s.type_into(field("New master password"), NEW_PASSWORD)

@@ -83,6 +83,8 @@
     "allow-import-preview",
     "allow-import-apply",
     "allow-export-records",
+    "allow-health-check",
+    "allow-health-breaches",
     "allow-backup-now",
     "allow-backup-plan-set",
     "allow-backup-run-due",

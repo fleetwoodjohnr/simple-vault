@@ -214,6 +214,8 @@ fn main() {
             commands::exchange::import_preview,
             commands::exchange::import_apply,
             commands::exchange::export_records,
+            commands::health::health_check,
+            commands::health::health_breaches,
             commands::files::package_create,
             commands::backups::backup_now,
             commands::backups::backup_plan_set,

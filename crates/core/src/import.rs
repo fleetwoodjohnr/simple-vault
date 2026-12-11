@@ -652,11 +652,11 @@ pub enum Match {
     Differs,
 }
 
-fn identity(item: &Item) -> (String, String, String) {
+pub(crate) fn identity(item: &Item) -> (String, String, String) {
     (item.title.to_lowercase(), item.username().to_lowercase(), host(item.url()))
 }
 
-fn content(item: &Item) -> (Vec<(String, String)>, String) {
+pub(crate) fn content(item: &Item) -> (Vec<(String, String)>, String) {
     let mut fields: Vec<(String, String)> =
         item.fields.iter().map(|f| (f.name.to_lowercase(), f.value.to_string())).filter(|f| !f.1.is_empty()).collect();
     fields.sort();

@@ -8,6 +8,7 @@ pub mod config;
 pub mod export;
 pub mod files;
 pub mod generate;
+pub mod health;
 pub mod import;
 pub mod items;
 pub mod model;
