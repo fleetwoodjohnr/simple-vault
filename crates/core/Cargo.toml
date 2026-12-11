@@ -28,6 +28,10 @@ cap-std = "4"
 tempfile = "3"
 semver = "1"
 minisign-verify = "0.2"
+csv = "1"
+base64 = "0.22"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+keepass = { version = "0.18", features = ["save_kdbx4"] }
 
 [dev-dependencies]
 qrcode = { version = "0.14", features = ["image"] }
