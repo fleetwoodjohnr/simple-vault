@@ -3,11 +3,15 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod backup;
+pub mod files;
 pub mod generate;
 pub mod items;
 pub mod model;
 pub mod otp;
+pub mod package;
 pub mod paths;
+pub mod safe;
 pub mod vault;
 
 pub use simple_vault_crypto as crypto;

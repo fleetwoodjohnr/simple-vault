@@ -104,6 +104,18 @@ fn read_header_bytes(dir: &Path) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Unwraps and authenticates a header held in memory (for backups).
+pub(crate) fn unlock_header(bytes: &[u8], kind: SlotKind, factors: &Factors) -> Result<(Header, Key)> {
+    let header = Header::parse(bytes)?;
+    let master = unwrap_any(&header, kind, factors)?;
+    header.verify(bytes, &master)?;
+    Ok((header, master))
+}
+
+pub(crate) fn decode_snapshot(master: &Key, vault_id: &[u8; 16], sealed: &[u8]) -> Result<Catalog> {
+    decode_catalog(&open(master, &context("catalog", vault_id), sealed)?)
+}
+
 /// Accepts either the vault folder or the `vault.svault` file inside it.
 pub fn vault_dir(path: &Path) -> PathBuf {
     match path.parent() {
@@ -342,8 +354,12 @@ impl Vault {
     }
 
     fn read_snapshot(&self, path: &Path) -> Result<Catalog> {
-        let sealed = fs::read(path)?;
-        decode_catalog(&open(&self.master, &context("catalog", &self.header.vault_id), &sealed)?)
+        decode_snapshot(&self.master, &self.header.vault_id, &fs::read(path)?)
+    }
+
+    /// File name of the newest snapshot written or read.
+    pub(crate) fn latest_snapshot(&self) -> Result<String> {
+        self.seen.iter().next_back().cloned().ok_or(Error::NotFound("a saved state"))
     }
 
     fn load(&mut self) -> Result<()> {

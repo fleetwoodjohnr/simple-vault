@@ -128,6 +128,12 @@ snapshot and every object it refers to. MAC key:
 `HKDF-SHA256(master key, salt = vault_id, info = "simple-vault/backup-mac/v1")`.
 
 **Incremental backup folder `<name>.svbackups/`:** `objects/` shared between backups, and
-`snapshots/<unix time>.svbm`, each `"SVBMAN1\n" ‖ u32 length ‖ vault header bytes ‖ sealed
-stream` (parent = master key, context `"backup" ‖ vault_id`) of
-`{"created":…,"catalog":"<file name>","catalog_data":"hex","objects":["<id>",…]}`.
+`snapshots/<unix milliseconds>.svbm`:
+
+```
+"SVBMAN1\n" ‖ u32 length ‖ vault header bytes ‖ u32 length ‖ public JSON ‖ sealed stream
+```
+
+Public JSON is `{"objects":["<id>",…]}` (the IDs are already visible as file names). The sealed
+stream (parent = master key, context `"backup" ‖ vault_id ‖ SHA-256(public JSON)`) holds
+`{"created":…,"catalog":"<file name>","catalog_data":"hex"}`.
