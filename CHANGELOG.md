@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Quick search shows favorites and recently used records before you type.
+
 ## 0.2.0
 
 - Experimental sync to WebDAV or S3-compatible storage.

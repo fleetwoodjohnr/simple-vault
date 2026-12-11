@@ -170,6 +170,17 @@ function Palette() {
     return () => clearTimeout(t)
   }, [query])
 
+  // With nothing typed: favorites, then what was used last, in the vault on screen.
+  const items = useApp((s) => s.items)
+  const current = useApp((s) => s.vault)
+  const quick: Found[] = useMemo(() => {
+    const live = items.filter((i) => !i.trashed)
+    const favorites = live.filter((i) => i.favorite).sort((a, b) => a.title.localeCompare(b.title))
+    const recent = live.filter((i) => !i.favorite && i.accessed).sort((a, b) => b.accessed - a.accessed)
+    return [...favorites.slice(0, 8), ...recent.slice(0, 6)].map((item) => ({ vault: current!, item }))
+  }, [items, current])
+  const typed = !!query.trim()
+
   const commands = useMemo(() => {
     const q = query.toLowerCase()
     return allCommands()
@@ -197,10 +208,10 @@ function Palette() {
   }
 
   const rows = [
-    ...found.map((f) => ({
+    ...(typed ? found : quick).map((f) => ({
       key: `${f.vault}:${f.item?.id ?? f.node?.id}`,
       label: f.item?.title ?? f.node?.name ?? '',
-      hint: [f.item?.subtitle ?? (f.node?.dir ? 'Folder' : 'File'), vaultName(f.vault)].filter(Boolean).join(' · '),
+      hint: [!typed && (f.item?.favorite ? 'Favorite' : 'Recent'), f.item?.subtitle ?? (f.node?.dir ? 'Folder' : 'File'), vaultName(f.vault)].filter(Boolean).join(' · '),
       run: () => open(f),
       copy: f.item?.password ? () => copyPassword(f) : undefined,
     })),

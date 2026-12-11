@@ -498,6 +498,9 @@ display = ":" + open(os.path.join(os.path.dirname(work), "display")).read().stri
 assert not s.els("//*[@role='dialog']")
 xkeys.press(display, 0xFFE3, 0xFFE1, 0x20)  # Control_L, Shift_L, space
 s.wait("//*[@role='dialog']//input", 15)
+# With nothing typed it lists recently used records, ready to copy.
+s.wait("//*[@role='option'][contains(., 'Recent')]//button[@aria-label='Copy password']", 15)
+s.shot("12c-quick-access")
 s.keys("\ue00c")
 s.shot("12-settings-dark")
 s.click(labelled("Dashboard", "button"))
