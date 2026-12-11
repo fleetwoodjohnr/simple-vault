@@ -1,6 +1,8 @@
 //! Killing the process while it writes must never damage a vault: every change that had been
 //! reported as done is still there, and the integrity check passes.
 
+#![allow(clippy::unwrap_used)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
