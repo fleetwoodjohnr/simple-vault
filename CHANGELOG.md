@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - A drive can be opened to allow saving: files are stored as new versions when closed, and
-  deleted ones go to Trash.
+  deleted ones go to Trash. Saving counts as using the vault; locking discards what is not yet
+  saved. A file manager’s own “Move to Trash” is refused: choose to delete instead.
 
 ## 0.3.0
 
