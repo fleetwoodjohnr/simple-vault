@@ -434,10 +434,7 @@ impl Importer<'_, '_> {
                 return Ok(());
             }
         };
-        let mut version = match self.vault.write_object(file, self.progress) {
-            Ok(v) => v,
-            Err(e) => return Err(e),
-        };
+        let mut version = self.vault.write_object(file, self.progress)?;
         version.mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
         #[cfg(unix)]
         {

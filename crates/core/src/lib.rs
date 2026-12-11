@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 pub mod backup;
+pub mod config;
 pub mod files;
 pub mod generate;
 pub mod items;

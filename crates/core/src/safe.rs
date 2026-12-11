@@ -33,10 +33,9 @@ pub fn platform_name(name: &str) -> String {
 
 fn windows_name(name: &str) -> String {
     let mut out: String = name.chars().map(|c| if "<>:\"|?*".contains(c) { '_' } else { c }).collect();
-    while out.ends_with('.') || out.ends_with(' ') {
+    if out.ends_with(['.', ' ']) {
         out.pop();
         out.push('_');
-        break;
     }
     let stem = out.split('.').next().unwrap_or("").trim_end().to_ascii_lowercase();
     if WINDOWS_RESERVED.contains(&stem.as_str()) {
