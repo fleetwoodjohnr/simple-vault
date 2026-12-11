@@ -13,14 +13,16 @@ another copy of anything you cannot afford to lose.
 | Vaults | Several independent vaults; password, optional keyfile, recovery key; security profiles |
 | Records | Logins, cards, identities, notes, SSH and API keys and more; custom fields, tags, history, attachments |
 | Tools | Password generator, one-time codes (including from a QR image), search |
+| Import | Bitwarden, KeePass and KeePassXC (`.kdbx`, CSV), 1Password (1PUX, CSV), LastPass, Dashlane, Chrome, Edge, Firefox, Apple Passwords, other CSV and JSON; preview and duplicate handling. Tested with sample files written for the tests, not with exports from every product |
+| Export | Encrypted Simple Vault file, KeePass database, or plain JSON and CSV with a warning |
+| Health | Weak, reused, duplicate, expired and overdue passwords; breach check only when you ask |
 | Files | Encrypted import and export, folders, previews, versions, trash |
 | Packages | Password-protected `.svpack` / `.svfile`, opened by Simple Vault or the free **Simple Vault Reader** |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
 | Updates | Signed releases. The AppImage updates itself (rehearsed on Linux); Windows and macOS installs are built to, **untested**; system packages only notify |
 
-**Not there yet:** import from other password managers, password health and breach checks,
-browser extensions, command-line tool, virtual drives, built-in sync, biometrics and security
+**Not there yet:** browser extensions, command-line tool, virtual drives, built-in sync, biometrics and security
 keys. See [ROADMAP.md](ROADMAP.md).
 
 ## Install

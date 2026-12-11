@@ -2,8 +2,7 @@
 
 Planned before 1.0, none of it in the current release:
 
-- Import from Bitwarden, KeePass/KeePassXC, 1Password, LastPass, Dashlane and browsers; export.
-- Password health checks and optional breach checks.
+- Try imports against real exports from each supported product.
 - System-keyring unlock; Windows Hello and FIDO2 security keys (experimental).
 - Quick access, global shortcut, file-manager integration, command-line tool, setup help.
 - Browser extensions; virtual drives (Linux, Windows); WebDAV and S3 sync.

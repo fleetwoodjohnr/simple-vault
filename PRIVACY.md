@@ -8,9 +8,12 @@ Simple Vault has no account, analytics, telemetry, crash reporting or server of 
 |---|---|---|---|
 | Update check | Daily by default | An ordinary HTTPS request to GitHub for release files | Settings → Updates |
 | Update download | Only when you confirm it | The same | — |
+| Breach check | Only when you press "Check for known breaches" and confirm | To haveibeenpwned.com: the first five characters of each password's SHA-1 fingerprint, and the program name `simple-vault` | Never automatic |
 
-GitHub sees your IP address and the request, as for any download. Nothing about you or your
-vaults is included. The Reader makes no network requests at all.
+GitHub and haveibeenpwned.com see your IP address and the request, as any web server does. No
+name, address or other personal detail is included. For the breach check, the service learns which
+five-character ranges were asked for, which does not identify a password; the comparison happens on
+your computer. The Reader makes no network requests at all.
 
 "Open website" on a record opens your browser at that address.
 

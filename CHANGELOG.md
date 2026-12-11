@@ -5,6 +5,8 @@
 - Encrypted vaults with password, keyfile and recovery key, and security profiles.
 - Records with custom fields, history, attachments, tags and trash; password generator; one-time codes.
 - Encrypted files and folders with previews and versions.
+- Import from other password managers; encrypted, KeePass and plain exports.
+- Password health checks and an on-request breach check.
 - Portable encrypted packages and Simple Vault Reader.
 - Full and incremental backups with verified restore.
 - Auto-lock, clipboard clearing, Security Center, integrity check, activity log.
