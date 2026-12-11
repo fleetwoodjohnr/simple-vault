@@ -22,6 +22,8 @@ export type Dialog =
   | { kind: 'generator' }
   | { kind: 'new-vault' }
   | { kind: 'import' }
+  | { kind: 'help'; topic: import('./Help').Topic }
+  | { kind: 'setup' }
   | { kind: 'export'; items?: string[] }
   | { kind: 'restore'; source?: Picked }
   | { kind: 'recovery'; code: string; vault: string }

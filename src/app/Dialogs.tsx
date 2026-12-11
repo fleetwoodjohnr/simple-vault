@@ -6,6 +6,7 @@ import type { Credential, NodeInfo, Picked, Preview, Recipe, Strength, Summary }
 import { Btn, Field, IconBtn, Kbd, Modal, Slider, Segmented, Switch, cx, inputCls } from '../ui'
 import { allCommands, available, formatShortcut, runCommand, shortcutFor } from './commands'
 import { Export, Import } from './Exchange'
+import { Help, Setup } from './Help'
 import { Card, KeyfilePicker, NewPassword, PasswordInput, Row, StrengthPicker } from './shared'
 import { copied, get, go, refresh, run, runOp, selectVault, set, toast, useApp } from './store'
 
@@ -20,6 +21,8 @@ export function Dialogs() {
       {dialog?.kind === 'generator' && <Generator />}
       {dialog?.kind === 'new-vault' && <NewVault />}
       {dialog?.kind === 'import' && <Import />}
+      {dialog?.kind === 'help' && <Help topic={dialog.topic} />}
+      {dialog?.kind === 'setup' && <Setup />}
       {dialog?.kind === 'export' && <Export items={dialog.items} />}
       {dialog?.kind === 'restore' && <Restore source={dialog.source} />}
       {dialog?.kind === 'recovery' && <RecoveryKey code={dialog.code} vault={dialog.vault} />}
@@ -463,7 +466,7 @@ function RecoveryKey({ code, vault }: { code: string; vault: string }) {
       title="Your recovery key"
       description="It opens this vault if you forget the password. It is shown only now."
       footer={
-        <Btn variant="primary" disabled={!matches} onClick={close}>
+        <Btn variant="primary" disabled={!matches} onClick={() => set({ dialog: get().info?.vaults.length === 1 ? { kind: 'setup' } : null })}>
           I have stored it
         </Btn>
       }

@@ -1,0 +1,211 @@
+// The built-in guide, and the short setup after the first vault is made.
+
+import { useState } from 'react'
+import { api } from '../lib/ipc'
+import { Btn, Modal, cx, inputCls } from '../ui'
+import { Row } from './shared'
+import { allCommands, formatShortcut, shortcutFor } from './commands'
+import { mutate, run, set, toast, useApp, type Page } from './store'
+
+const close = () => set({ dialog: null })
+
+const TOPICS = {
+  start: {
+    title: 'Getting started',
+    text: [
+      'A vault is an encrypted folder on this computer. Everything in it is locked with your master password, and optionally a keyfile. Nothing is stored anywhere else unless you put it there.',
+      'Choose a long master password you do not use anywhere else. Nobody, including the makers of Simple Vault, can reset it.',
+      'Search and run commands from anywhere with the search button at the top of the sidebar.',
+    ],
+  },
+  records: {
+    title: 'Passwords and records',
+    text: [
+      'New makes a record. Choose its type, add your own fields, and mark sensitive ones as hidden. Replaced passwords are kept in the record history.',
+      'Copying a secret clears the clipboard after the time set in Settings. A clipboard manager may still keep a copy.',
+      'Authentication codes: paste the setup key or otpauth:// address into a one-time code field, or read it from a picture of the QR code.',
+      'Deleted records go to Trash, where they can be restored until the trash is emptied.',
+    ],
+  },
+  files: {
+    title: 'Files and folders',
+    text: [
+      'Added files are copied into the vault and encrypted. Your originals are left where they are: delete them yourself if only the encrypted copy should remain. On SSDs and synced folders a deleted file may still be recoverable.',
+      'Previews are decrypted in memory. Exporting writes ordinary, unencrypted files.',
+    ],
+  },
+  packages: {
+    title: 'Encrypted packages',
+    text: [
+      'A package (.svpack, or .svfile for one file) is a single password-protected copy you can send or carry. It does not need your vault.',
+      'The recipient opens it with Simple Vault or the free Simple Vault Reader, from the same download page. File names are not visible without the password.',
+      'Send the password by a different route than the package. A package cannot be taken back once someone has it.',
+    ],
+  },
+  backups: {
+    title: 'Backups and restore',
+    text: [
+      'A vault is only as safe as its copies. Back up to another drive, from Vaults or the Security Center.',
+      'A full backup is one file. An incremental backup is a folder that gains only what changed and keeps earlier states.',
+      'A backup opens with the password the vault had when the backup was made. Restore always makes a new folder and checks everything first.',
+    ],
+  },
+  recovery: {
+    title: 'Recovery key',
+    text: [
+      'The recovery key opens a vault when the password is forgotten. Print it and keep it away from the computer.',
+      'Test it from the Security Center. Making a new key cancels the old one.',
+      'Without the password and without the recovery key the data cannot be recovered by anyone.',
+    ],
+  },
+  security: {
+    title: 'What is and is not protected',
+    text: [
+      'Locked vaults, packages and backups are unreadable without the password or recovery key. Someone who copies them can still try to guess the password, as fast as their hardware allows: length is your protection.',
+      'While a vault is unlocked, software running as you, or someone at your keyboard, can see what you can see. Lock when you step away.',
+      'Simple Vault has not had an independent security audit.',
+    ],
+  },
+  import: {
+    title: 'Import and export',
+    text: [
+      'Export from your old password manager, then use Import. A preview shows what will be added and which records you already have. Fields with no matching place are kept as custom fields.',
+      'Most exports are not encrypted. Delete the file after importing.',
+      'Export offers encrypted formats first. Plain JSON and CSV files contain your passwords in the clear.',
+    ],
+  },
+  cli: {
+    title: 'Command line',
+    text: [
+      'simple-vault-cli, included in the portable downloads, can create and open vaults, make and open packages, back up, restore and generate passwords. Run it with --help.',
+      'It asks for passwords at a hidden prompt. It never takes them as arguments.',
+    ],
+  },
+}
+
+export type Topic = keyof typeof TOPICS
+
+/** The topic the help button on each page opens. */
+export function topicFor(page: Page): Topic {
+  if (page === 'files' || page === 'folders') return 'files'
+  if (page === 'encrypt') return 'packages'
+  if (page === 'vaults') return 'backups'
+  if (page === 'security') return 'security'
+  if (page === 'dashboard' || page === 'settings') return 'start'
+  return 'records'
+}
+
+export function Help({ topic: initial }: { topic: Topic }) {
+  const [topic, setTopic] = useState<Topic | 'keys'>(initial)
+  const entries: [Topic | 'keys', string][] = [...(Object.keys(TOPICS) as Topic[]).map((t): [Topic, string] => [t, TOPICS[t].title]), ['keys', 'Keyboard shortcuts']]
+  return (
+    <Modal open onOpenChange={close} title="Help" width={640}>
+      <div className="flex gap-4 pb-2">
+        <nav aria-label="Help topics" className="w-44 shrink-0">
+          {entries.map(([id, title]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={topic === id ? 'page' : undefined}
+              onClick={() => setTopic(id)}
+              className={cx('block w-full rounded-lg px-2 py-1 text-left text-[12.5px]', topic === id ? 'bg-accent-soft font-medium text-accent-ink' : 'text-text-2 hover:bg-hover')}
+            >
+              {title}
+            </button>
+          ))}
+        </nav>
+        <article className="select-text min-h-64 flex-1 space-y-2 text-[13px] leading-relaxed">
+          {topic === 'keys' ? (
+            <ul>
+              {allCommands()
+                .filter((c) => shortcutFor(c.id))
+                .map((c) => (
+                  <li key={c.id} className="flex justify-between gap-4 py-0.5">
+                    <span>{c.label}</span>
+                    <kbd className="text-text-3">{formatShortcut(shortcutFor(c.id))}</kbd>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            TOPICS[topic].text.map((p) => <p key={p}>{p}</p>)
+          )}
+        </article>
+      </div>
+    </Modal>
+  )
+}
+
+export function Setup() {
+  const vault = useApp((s) => s.vault)!
+  const overview = useApp((s) => s.overview)
+  const [step, setStep] = useState(0)
+  const [folder, setFolder] = useState('')
+
+  const chooseBackups = () =>
+    run(async () => {
+      const picked = await api.pick('folder', 'Folder for automatic backups')
+      if (!picked) return
+      await mutate(() => api.backupPlanSet(vault, picked.token, 24, 10))
+      setFolder(picked.paths[0])
+      toast('Daily backups are on', 'success')
+    })
+  const lockAfter = (minutes: number) => overview && mutate(() => api.vaultSetSettings(vault, { ...overview.settings, auto_lock_minutes: minutes }, null))
+
+  const steps = [
+    {
+      title: 'Keep a second copy',
+      body: (
+        <Row title="Back up every day" hint={folder || 'Choose a folder, ideally on another drive. Backups run while the vault is unlocked and stay encrypted.'}>
+          <Btn onClick={chooseBackups}>Choose folder…</Btn>
+        </Row>
+      ),
+    },
+    {
+      title: 'Lock when you walk away',
+      body: (
+        <Row title="Lock after idle minutes" hint="The vault also locks when the computer sleeps or the screen locks.">
+          <select aria-label="Lock after idle minutes" className={cx(inputCls, '!w-28')} value={overview?.settings.auto_lock_minutes ?? 10} onChange={(e) => run(async () => void (await lockAfter(Number(e.target.value))))}>
+            {[1, 5, 10, overview?.settings.auto_lock_minutes ?? 10]
+              .filter((v, i, a) => a.indexOf(v) === i)
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+          </select>
+        </Row>
+      ),
+    },
+    {
+      title: 'Bring your passwords',
+      body: (
+        <Row title="Import from another app" hint="Bitwarden, KeePass, 1Password, LastPass, Dashlane, browsers and CSV files.">
+          <Btn onClick={() => set({ dialog: { kind: 'import' } })}>Import…</Btn>
+        </Row>
+      ),
+    },
+  ]
+  const last = step === steps.length - 1
+  return (
+    <Modal
+      open
+      onOpenChange={close}
+      title={steps[step].title}
+      description={`Setup, step ${step + 1} of ${steps.length}. All of this can be changed later.`}
+      footer={
+        <>
+          <Btn variant="ghost" onClick={close}>
+            Skip setup
+          </Btn>
+          {step > 0 && <Btn onClick={() => setStep(step - 1)}>Back</Btn>}
+          <Btn variant="primary" onClick={() => (last ? close() : setStep(step + 1))}>
+            {last ? 'Finish' : 'Next'}
+          </Btn>
+        </>
+      }
+    >
+      {steps[step].body}
+    </Modal>
+  )
+}

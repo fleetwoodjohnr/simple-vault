@@ -89,6 +89,15 @@ code = s.text("//*[@data-testid='recovery-code']")
 assert len(code.replace("-", "")) == 32, code
 s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
 s.click(button("I have stored it"))
+# First vault: the short setup follows.
+s.wait(says("Keep a second copy"))
+s.click(button("Next"))
+s.shot("02b-setup")
+s.click(button("Skip setup"))
+s.click(labelled("Help with this page"))
+s.wait(says("A vault is an encrypted folder"))
+s.shot("02c-help")
+s.keys("\ue00c")
 
 step(5, "generate a password")
 s.click(labelled("Passwords", "button"))

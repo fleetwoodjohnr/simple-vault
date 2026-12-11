@@ -9,6 +9,7 @@ import { Shell } from './Shell'
 import { checkForUpdates, get, go, isOpen, lockAll, refresh, run, set, setUi, startEvents, toast, ui, useApp } from './store'
 import { applyScale, applyTheme, startTheme } from './theme'
 import { Welcome } from './Unlock'
+import { topicFor } from './Help'
 import { PackageView } from '../shared/PackageView'
 
 function registerCommands() {
@@ -35,6 +36,7 @@ function registerCommands() {
   })
   define({ id: 'import', label: 'Import passwords from another app', needsOpen: true, run: () => set({ dialog: { kind: 'import' } }) })
   define({ id: 'export', label: 'Export records', needsOpen: true, run: () => set({ dialog: { kind: 'export' } }) })
+  define({ id: 'help', label: 'Help', keys: 'F1', global: true, run: () => set({ dialog: { kind: 'help', topic: topicFor(get().page) } }) })
   define({ id: 'restore', label: 'Restore a backup', run: () => set({ dialog: { kind: 'restore' } }) })
   define({ id: 'sidebar', label: 'Show or hide the sidebar', keys: 'Mod-b', global: true, run: () => setUi({ nav: { hidden: [], ...ui().nav, collapsed: !ui().nav?.collapsed } }) })
   define({ id: 'privacy', label: 'Privacy mode (blur contents)', keys: 'Mod-Shift-p', global: true, run: () => setUi({ privacy: !ui().privacy }) })

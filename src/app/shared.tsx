@@ -1,12 +1,13 @@
 // Form pieces used by several screens.
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Dices, Eye, EyeOff, FileKey2 } from 'lucide-react'
+import { CircleHelp, Dices, Eye, EyeOff, FileKey2 } from 'lucide-react'
 import { api } from '../lib/ipc'
 import { kdfText } from '../lib/format'
 import type { Kdf, PasswordStrength, Picked, ProfileName, Strength } from '../lib/types'
 import { Btn, Field, IconBtn, Segmented, cx, inputCls } from '../ui'
-import { run, useApp } from './store'
+import { get, run, set, useApp } from './store'
+import { topicFor } from './Help'
 
 export function PasswordInput({
   value,
@@ -265,6 +266,9 @@ export function Page({ title, subtitle, actions, children, flush }: { title: Rea
           {subtitle && <p className="mt-0.5 text-[12.5px] text-text-2">{subtitle}</p>}
         </div>
         {actions}
+        <IconBtn label="Help with this page" onClick={() => set({ dialog: { kind: 'help', topic: topicFor(get().page) } })}>
+          <CircleHelp className="size-4" />
+        </IconBtn>
       </div>
       <div className={cx('min-h-0 flex-1', !flush && 'overflow-y-auto px-6 pb-6')}>{children}</div>
     </div>
