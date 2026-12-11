@@ -26,7 +26,10 @@ All of it by the project itself, mostly on Linux x86_64.
 - Seeded random damage to headers, packages and import files in every test run; coverage-guided
   fuzz targets for the parsers in `fuzz/` (`cargo +nightly fuzz run header`, also `import`,
   `package`, `address`), run by hand and only briefly so far.
-- The real application driven end to end on Linux, including a lock while a drive is open.
+- The real application driven end to end on Linux, including a lock while a drive is open and
+  100 files saved into a drive in a row.
+- Saving into a drive: a busy or unreachable vault, a lock part way through a write, the memory
+  limits, and the released AppImage saving files that read back unchanged.
 - A 4 GiB file encrypted and decrypted unchanged, with memory use set by the key-derivation
   setting (about 260 MiB on *Strong*), not by the file's size. One 4-core computer; no other
   hardware has been measured.
@@ -40,6 +43,7 @@ All of it by the project itself, mostly on Linux x86_64.
 - Sync: only against stand-in servers written for the tests.
 - Browser extension: only loaded unpacked in Chromium.
 - Imports: only sample files written for the tests, not exports from each product.
+- Drives: only ordinary file operations, not particular editors or file managers.
 - Linux on ARM, the Arch package and the Flatpak.
 
 ## Release signing
