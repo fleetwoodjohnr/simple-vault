@@ -85,6 +85,24 @@ impl Default for Prefs {
     }
 }
 
+/// A browser extension allowed to ask for logins.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pairing {
+    pub name: String,
+    pub origin: String,
+    /// SHA-256 of the extension's token.
+    pub token: String,
+    pub added: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Browser {
+    pub enabled: bool,
+    pub pairings: Vec<Pairing>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -92,6 +110,7 @@ pub struct Config {
     pub device: String,
     pub vaults: Vec<VaultRef>,
     pub prefs: Prefs,
+    pub browser: Browser,
     /// Interface preferences owned by the frontend (theme, layout, shortcuts).
     pub ui: serde_json::Value,
     /// Failed unlock attempts not yet written into the (locked) vault's log: id and time.

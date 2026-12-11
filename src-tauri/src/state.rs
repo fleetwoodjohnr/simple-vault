@@ -96,7 +96,22 @@ impl AppState {
     pub fn with<T>(&self, id: &str, f: impl FnOnce(&mut Vault) -> CmdResult<T>) -> CmdResult<T> {
         let slot = self.slot(id)?;
         let mut g = locked(&slot);
-        let vault = g.as_mut().ok_or_else(|| CmdError::new("locked", "the vault is locked"))?;
+        self.used(id, &mut g, f)
+    }
+
+    /// `with`, but answers "busy" instead of waiting behind a long operation.
+    pub fn try_with<T>(&self, id: &str, f: impl FnOnce(&mut Vault) -> CmdResult<T>) -> CmdResult<T> {
+        let slot = self.slot(id)?;
+        let mut g = match slot.try_lock() {
+            Ok(g) => g,
+            Err(TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(TryLockError::WouldBlock) => return Err(CmdError::new("busy", "That vault is busy; try again shortly.")),
+        };
+        self.used(id, &mut g, f)
+    }
+
+    fn used<T>(&self, id: &str, slot: &mut Option<Vault>, f: impl FnOnce(&mut Vault) -> CmdResult<T>) -> CmdResult<T> {
+        let vault = slot.as_mut().ok_or_else(|| CmdError::new("locked", "the vault is locked"))?;
         let out = f(vault);
         locked(&self.settings).insert(id.to_string(), vault.catalog.settings.clone());
         out

@@ -4,9 +4,13 @@
 use serde::Serialize;
 use url::{Host, Url};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
-use crate::model::{FieldKind, Item};
+use crate::items::{self, FieldInput, ItemInput};
+use crate::model::{FieldKind, Item, ItemKind};
+use crate::otp::{Moving, Otp};
 use crate::vault::Vault;
+use crate::{Error, Result, now};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Match {
@@ -151,6 +155,75 @@ pub fn warning(vault: &Vault, page: &str) -> Option<String> {
     Some(format!("This is {}, not {}. It looks similar to a site you have a login for, but it is a different one.", here.host, real.host))
 }
 
+/// The record, only if it was saved for this page. Every secret goes through here.
+fn usable<'a>(vault: &'a Vault, id: &Uuid, page: &str) -> Result<&'a Item> {
+    let item = items::get(vault, id)?;
+    item_match(item, page).ok_or_else(|| Error::invalid("that record was not saved for this site"))?;
+    Ok(item)
+}
+
+/// User name and password to fill into `page`.
+pub fn login(vault: &Vault, id: &Uuid, page: &str) -> Result<(String, Zeroizing<String>)> {
+    let item = usable(vault, id, page)?;
+    let password = item.password().ok_or(Error::NotFound("a password in that record"))?;
+    Ok((item.username().to_string(), Zeroizing::new(password.to_string())))
+}
+
+/// The record's current time-based code.
+pub fn code(vault: &Vault, id: &Uuid, page: &str) -> Result<String> {
+    let item = usable(vault, id, page)?;
+    let secret = item.first_of(FieldKind::Totp).filter(|f| !f.value.is_empty()).ok_or(Error::NotFound("a one-time code in that record"))?;
+    let otp = Otp::parse(&secret.value)?;
+    if matches!(otp.moving, Moving::Counter(_)) {
+        return Err(Error::invalid("counter-based codes are used from Simple Vault"));
+    }
+    Ok(otp.code(u64::try_from(now() / 1000).unwrap_or(0))?.0)
+}
+
+/// Saves a login seen on `page`: as a new record, or as the new password of `id`.
+pub fn capture(vault: &mut Vault, page: &str, username: &str, password: Zeroizing<String>, id: Option<Uuid>) -> Result<Uuid> {
+    let here = Url::parse(page).ok().filter(|u| matches!(u.scheme(), "http" | "https") && u.host().is_some());
+    let here = here.ok_or_else(|| Error::invalid("only web pages have logins to save"))?;
+    if password.is_empty() || password.len() > 4096 || username.len() > 1024 {
+        return Err(Error::invalid("there is no password to save, or it is too long"));
+    }
+    let field = |name: &str, kind, value: Option<Zeroizing<String>>| FieldInput { name: name.into(), kind, value, previous: None };
+    let input = match id {
+        Some(id) => {
+            let item = usable(vault, &id, page)?;
+            if item.password() == Some(password.as_str()) {
+                return Ok(id);
+            }
+            let mut fields: Vec<FieldInput> =
+                item.fields.iter().filter(|f| !f.name.eq_ignore_ascii_case("password")).map(|f| field(&f.name, f.kind, None)).collect();
+            fields.push(field("Password", FieldKind::Secret, Some(password)));
+            ItemInput {
+                id: Some(id),
+                kind: item.kind,
+                title: item.title.clone(),
+                fields,
+                notes: item.notes.clone(),
+                category: item.category.clone(),
+                tags: item.meta.tags.clone(),
+                favorite: item.meta.favorite,
+                expires: item.expires,
+                rotate_days: item.rotate_days,
+            }
+        }
+        None => ItemInput {
+            kind: ItemKind::Login,
+            title: here.host_str().unwrap_or_default().to_string(),
+            fields: vec![
+                field("Username", FieldKind::Text, Some(Zeroizing::new(username.to_string()))),
+                field("Password", FieldKind::Secret, Some(password)),
+                field("Website", FieldKind::Url, Some(Zeroizing::new(here.origin().ascii_serialization()))),
+            ],
+            ..Default::default()
+        },
+    };
+    items::save(vault, input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +268,27 @@ mod tests {
             assert!(!lookalike("https://paypal.com", page), "{page}");
         }
         assert!(!lookalike("https://apple.com", "https://pineapple.com"));
+    }
+
+    #[test]
+    fn secrets_only_for_the_saved_site() {
+        use crate::crypto::{Cipher, Profile};
+        use crate::vault::CreateOptions;
+        let tmp = tempfile::tempdir().unwrap();
+        let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+        let (mut vault, _) = Vault::create(&tmp.path().join("v"), b"password", &options, "aaaaaaaa").unwrap();
+        let page = "https://example.com/login";
+        let secret = |s: &str| Zeroizing::new(s.to_string());
+        let id = capture(&mut vault, page, "me", secret("first"), None).unwrap();
+        assert_eq!(suggestions(&vault, page).len(), 1);
+        assert_eq!(login(&vault, &id, page).unwrap(), ("me".into(), secret("first")));
+        assert!(login(&vault, &id, "https://evil.net/").is_err());
+        assert!(capture(&mut vault, "https://evil.net/", "me", secret("second"), Some(id)).is_err());
+        capture(&mut vault, page, "me", secret("second"), Some(id)).unwrap();
+        assert_eq!(login(&vault, &id, page).unwrap().1, secret("second"));
+        assert_eq!(items::get(&vault, &id).unwrap().history[0].value, secret("first"), "the old password is kept");
+        assert!(code(&vault, &id, page).is_err());
+        items::set_trashed(&mut vault, &[id], true).unwrap();
+        assert!(suggestions(&vault, page).is_empty() && login(&vault, &id, page).is_err());
     }
 }

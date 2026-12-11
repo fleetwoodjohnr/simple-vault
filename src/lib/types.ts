@@ -211,3 +211,5 @@ export interface RemoteInfo { kind: 'webdav' | 's3'; url: string; username: stri
 export interface RemoteInput extends RemoteInfo { secret: string }
 export interface SyncReport { downloaded: number; uploaded: number; incomplete: number }
 export interface SyncDownload { remote: RemoteInput; name: string; folder: number | null; password: string; keyfile: number | null }
+export interface BrowserPairing { name: string; origin: string; token: string; added: number }
+export interface BrowserStatus { available: boolean; enabled: boolean; browsers: string[]; pairings: BrowserPairing[] }

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../lib/ipc'
-import type { Prefs } from '../lib/types'
+import { date } from '../lib/format'
+import type { BrowserStatus, Prefs } from '../lib/types'
 import { Btn, Kbd, Segmented, Slider, Switch, cx, inputCls } from '../ui'
 import { allCommands, eventToShortcut, formatShortcut, shortcutFor, accelerator, isMac } from '../app/commands'
 import { PAGES } from '../app/pages'
 import { Card, Page, Row } from '../app/shared'
-import { checkForUpdates, installUpdate, mutate, run, setUi, useApp } from '../app/store'
+import { askAuth, checkForUpdates, installUpdate, mutate, run, setUi, toast, useApp } from '../app/store'
 import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
 
 export function SettingsPage() {
@@ -190,6 +191,8 @@ export function SettingsPage() {
           </Row>
         </Card>
 
+        <BrowserCard />
+
         <Card title="Keyboard shortcuts">
           {allCommands()
             .filter((c) => !c.id.startsWith('page:') || shortcutFor(c.id))
@@ -230,5 +233,53 @@ export function SettingsPage() {
         </Card>
       </div>
     </Page>
+  )
+}
+
+function BrowserCard() {
+  const vault = useApp((s) => s.vault)
+  // A new overview also follows a browser being connected.
+  const overview = useApp((s) => s.overview)
+  const [status, setStatus] = useState<BrowserStatus | null>(null)
+  const load = () => run(async () => setStatus(await api.browserGet()))
+  useEffect(() => void load(), [overview])
+  if (!status) return null
+
+  const turn = async (on: boolean) => {
+    if (!on) await run(() => api.browserSet(false, null, null))
+    else {
+      if (!overview) return toast('Unlock a vault first: its password confirms this change.', 'error')
+      const auth = await askAuth('Turn on browser integration')
+      if (!auth) return
+      await run(() => api.browserSet(true, vault, auth))
+    }
+    await load()
+  }
+
+  return (
+    <Card title="Browser extension">
+      <Row
+        title="Browser integration"
+        hint={
+          status.available
+            ? 'Lets the Simple Vault extension fill and save logins while a vault is unlocked. Load the extension in your browser, then press Connect in it.'
+            : 'Not available here yet: it works with the AppImage and system packages on Linux.'
+        }
+      >
+        {status.available && <Switch label="Browser integration" checked={status.enabled} onChange={(on) => void turn(on)} />}
+      </Row>
+      {status.enabled && (
+        <Row title="Browsers found" hint="Browsers installed as Flatpak or Snap cannot reach the app.">
+          <span className="text-[13px] text-text-2">{status.browsers.join(', ') || 'None'}</span>
+        </Row>
+      )}
+      {status.pairings.map((p) => (
+        <Row key={p.token} title={p.name} hint={`Connected ${date(p.added)}`}>
+          <Btn size="sm" variant="ghost" onClick={() => void run(() => api.browserUnpair(p.token)).then(load)}>
+            Disconnect
+          </Btn>
+        </Row>
+      ))}
+    </Card>
   )
 }

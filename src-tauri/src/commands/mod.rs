@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 pub mod backups;
+pub mod browser;
 pub mod device;
 pub mod exchange;
 pub mod files;

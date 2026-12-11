@@ -1,6 +1,7 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser;
 mod commands;
 mod integrate;
 mod net;
@@ -101,6 +102,14 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 fn main() {
     #[cfg(not(debug_assertions))]
     simple_vault_platform::harden_process();
+    // Started by a browser: relay for the extension and nothing else. This comes before the
+    // single-instance plugin, which would take the browser's arguments for files to open.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(origin) = browser::caller(&args) {
+        let paths = AppPaths::from_env().unwrap_or_else(|e| fatal("cannot find application directories", e));
+        browser::host(&paths, origin);
+        return;
+    }
     let paths =
         AppPaths::from_env().and_then(|p| p.ensure().map(|()| p)).unwrap_or_else(|e| fatal("cannot prepare application directories", e));
 
@@ -145,6 +154,11 @@ fn main() {
                 eprintln!("simple-vault: no system tray: no appindicator library");
             } else if let Err(e) = tray(&handle) {
                 eprintln!("simple-vault: no system tray: {e}");
+            }
+            #[cfg(target_os = "linux")]
+            handle.manage(browser::Server::default());
+            if let Err(e) = commands::browser::apply(&handle) {
+                eprintln!("simple-vault: browser integration: {}", e.message);
             }
             let shortcut = handle.state::<AppState>().config().prefs.global_shortcut.clone();
             if let Err(e) = apply_global_shortcut(&handle, &shortcut) {
@@ -285,6 +299,10 @@ fn main() {
             commands::backups::backup_list,
             commands::backups::backup_inspect,
             commands::backups::backup_restore,
+            commands::browser::browser_get,
+            commands::browser::browser_set,
+            commands::browser::browser_pair_answer,
+            commands::browser::browser_unpair,
             commands::update::update_check,
             commands::update::update_install,
         ])

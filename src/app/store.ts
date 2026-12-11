@@ -205,6 +205,15 @@ export async function startEvents() {
     await run(refresh)
   })
   await listen('changed', () => run(refresh))
+  await listen<[string, string]>('pair-request', async ({ payload: [name, code] }) => {
+    get().ask?.resolve(null as never)
+    const allow = await confirm(
+      'Connect a browser?',
+      `The Simple Vault extension in “${name}” asks to fill your logins. Allow it only if you just pressed Connect there and it shows the code ${code}.`,
+      'Allow',
+    )
+    await run(() => api.browserPairAnswer(!!allow))
+  })
   await listen<{ op: number; done: number; total: number }>('progress', ({ payload }) => {
     const p = get().progress
     if (p && p.op === payload.op) set({ progress: { ...p, done: payload.done, total: payload.total } })
