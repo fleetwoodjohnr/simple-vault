@@ -1,0 +1,27 @@
+[package]
+name = "simple-vault-crypto"
+description = "Simple Vault's cryptographic engine: sealed streams, key derivation and keyslots."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+aead-stream = "0.6"
+aes-gcm = { version = "0.11", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+argon2 = { version = "0.6", features = ["zeroize"] }
+scrypt = { version = "0.12", default-features = false }
+pbkdf2 = { version = "0.13", features = ["hmac"] }
+hkdf = "0.13"
+hmac = "0.13"
+sha2 = "0.11"
+getrandom = "0.4"
+hex = { version = "0.4", features = ["serde"] }
+
+[lints]
+workspace = true

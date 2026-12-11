@@ -1,0 +1,50 @@
+# Threat model
+
+Written before the implementation and revised as it lands. Not an audit.
+
+## Assets
+
+Passwords, one-time-password secrets, private keys, files and their names, vault master
+keys, update signing keys.
+
+## Trust boundaries
+
+1. Disk, removable media, sync folders and servers: **untrusted**. They only see ciphertext.
+2. Files received from others (packages, imports, previews): **hostile input**.
+3. The webview: treated as less trusted than the Rust process. It has no filesystem, shell or
+   network permission and receives a secret only when you reveal or edit that field.
+4. Browser extension and local IPC: authenticated, narrow requests only.
+5. Update server (GitHub): **untrusted**. Only signatures from the offline key count.
+
+## Threats and answers
+
+| Threat | Answer | Remaining risk |
+|---|---|---|
+| Stolen vault, package or backup | AEAD encryption; Argon2id; optional keyfile or security key | A weak password can be guessed offline. Local throttling cannot stop that |
+| Modified, truncated or reordered ciphertext | STREAM chunking, context-bound keys, header MAC | Denial of service by destroying data. Keep backups |
+| Rolling a vault back to an older copy | Not prevented | Whoever controls the storage can restore old, validly encrypted state |
+| Nonce reuse | One-use stream keys | None known |
+| Hostile package (traversal, links, bombs, huge headers) | Path rules, no link extraction, bounded headers and KDF, declared sizes enforced | Parser bugs. Parsers are fuzzed |
+| Symlinks in imported folders | Never followed; reported as skipped | — |
+| Interrupted write or crash | Temp file, fsync, rename; immutable objects; kept snapshots | Hardware that lies about fsync |
+| Two processes writing one vault | Per-vault lock file; sync merges concurrent snapshots | Network filesystems with broken locking |
+| Memory, swap, core dumps | Zeroization, core dumps disabled, secrets kept out of logs | Copies in webview, OS and library memory; hibernation files |
+| Clipboard monitoring | Auto-clear, history-exclusion hints | Any program may read the clipboard while it holds a secret |
+| Shoulder surfing, screen capture | Masked by default; capture protection where the OS offers it | Linux offers none |
+| Malicious website or extension | Exact site matching, fill only on request, pairing | A compromised browser can read whatever is filled into it |
+| Local process talking to the app | Owner-only socket and pairing token | Malware running as you is out of scope |
+| Tampered or stale update | Offline-signed metadata with expiry and version floor, signed artifacts | Compromise of the build runner before signing; provenance is checked, not rebuilt |
+| Compromised dependency | Lockfiles, audit in CI, pinned actions | Cannot be eliminated |
+| Temporary files from external viewers | Built-in previews; warning before external open | Other programs keep their own caches |
+| Deleted plaintext recovery | Encrypt from the start; wiping offered with its limits stated | SSDs, copy-on-write filesystems and snapshots keep old blocks |
+| Reading a second factor with the password | Warned when you store both | Your choice |
+
+## Out of scope
+
+A compromised operating system, a malicious administrator, hardware keyloggers, memory
+inspection while unlocked, and coercion.
+
+## No back door
+
+There is no recovery path other than the methods you set up. If you lose all of them, the
+data cannot be recovered by anyone.
