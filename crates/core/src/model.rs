@@ -338,6 +338,36 @@ pub struct Template {
     pub fields: Vec<(String, FieldKind)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteKind {
+    #[default]
+    Webdav,
+    S3,
+}
+
+/// A WebDAV folder or S3 prefix to keep a copy of the vault in.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemoteConfig {
+    pub kind: RemoteKind,
+    /// The folder's address; empty means no remote.
+    pub url: String,
+    /// User name, or S3 access key ID.
+    pub username: String,
+    /// Password, or S3 secret key.
+    pub secret: String,
+    /// S3 only.
+    pub region: String,
+    pub modified: i64,
+}
+
+impl std::fmt::Debug for RemoteConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("RemoteConfig").field("kind", &self.kind).field("url", &self.url).finish_non_exhaustive()
+    }
+}
+
 /// Per-vault security and storage settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -406,6 +436,9 @@ pub struct Catalog {
     pub settings: Settings,
     #[serde(default)]
     pub log: Vec<Event>,
+    /// Where this vault is synced to. Kept here, encrypted, with its password.
+    #[serde(default)]
+    pub remote: RemoteConfig,
     /// Names of the snapshots this one supersedes.
     #[serde(default)]
     pub ancestors: Vec<String>,
@@ -480,6 +513,9 @@ impl Catalog {
         merge_map(&mut self.items, other.items, &tombstones);
         merge_map(&mut self.nodes, other.nodes, &tombstones);
         merge_map(&mut self.templates, other.templates, &tombstones);
+        if other.remote.modified > self.remote.modified {
+            self.remote = other.remote;
+        }
         if other.settings.modified > self.settings.modified {
             self.settings = other.settings;
         }

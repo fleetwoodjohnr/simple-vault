@@ -110,6 +110,11 @@ impl AtomicFile {
         Ok(Self { tmp, target: target.to_path_buf(), file: Some(file) })
     }
 
+    /// Where the content is until [`Self::commit`].
+    pub fn path(&self) -> &Path {
+        &self.tmp
+    }
+
     pub fn file(&mut self) -> &mut File {
         self.file.as_mut().expect("file is present until commit")
     }

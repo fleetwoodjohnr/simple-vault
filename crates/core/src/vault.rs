@@ -32,6 +32,10 @@ pub struct Header {
     pub vault_id: [u8; 16],
     pub cipher: Cipher,
     pub created: i64,
+    /// When the unlock methods last changed, so a sync knows which header is newer. Zero in
+    /// vaults from 0.1.x.
+    #[serde(default)]
+    pub modified: i64,
     pub slots: Vec<Slot>,
 }
 
@@ -73,7 +77,7 @@ impl Header {
         Ok(serde_json::from_slice(&bytes[12..12 + len])?)
     }
 
-    fn verify(&self, bytes: &[u8], master: &Key) -> Result<()> {
+    pub(crate) fn verify(&self, bytes: &[u8], master: &Key) -> Result<()> {
         let split = bytes.len() - 32;
         let mut mac = header_key(master, &self.vault_id).mac();
         mac.update(&bytes[..split]);
@@ -222,9 +226,13 @@ fn snapshot_name(generation: u64, device: &str) -> String {
     format!("{generation:016x}-{device}.svc")
 }
 
-fn snapshot_generation(name: &str) -> Option<u64> {
+pub(crate) fn snapshot_generation(name: &str) -> Option<u64> {
     let (generation, rest) = name.split_once('-')?;
     if generation.len() != 16 || !rest.ends_with(".svc") {
+        return None;
+    }
+    // The name becomes a path here and on remotes: nothing but what `snapshot_name` writes.
+    if !rest.trim_end_matches(".svc").bytes().all(|b| b.is_ascii_alphanumeric()) {
         return None;
     }
     u64::from_str_radix(generation, 16).ok()
@@ -283,7 +291,7 @@ impl Vault {
             )?);
             code = Some(text);
         }
-        let header = Header { format: 1, vault_id: random(), cipher: options.cipher, created: t, slots };
+        let header = Header { format: 1, vault_id: random(), cipher: options.cipher, created: t, modified: t, slots };
         let mut vault = Vault {
             dir: dir.to_path_buf(),
             header,
@@ -422,6 +430,7 @@ impl Vault {
         if let Ok(bytes) = read_header_bytes(&self.dir)
             && let Ok(header) = Header::parse(&bytes)
             && header.verify(&bytes, &self.master).is_ok()
+            && header.modified >= self.header.modified
             && header.slots.iter().map(|s| s.id).ne(self.header.slots.iter().map(|s| s.id))
         {
             self.header = header;
@@ -523,13 +532,7 @@ impl Vault {
 
     /// Seekable access to an object, for previews and mounted drives.
     pub fn open_object(&self, version: &Version) -> Result<SealedReader<File>> {
-        let file = open_object(&self.object_path(&version.object))?;
-        let len = file.metadata()?.len();
-        let reader = SealedReader::new(file, 0, len, &version.key, &context("object", &version.object))?;
-        if reader.len() != version.size {
-            return Err(Error::Corrupt("a stored file does not match its record".into()));
-        }
-        Ok(reader)
+        open_sealed(&self.object_path(&version.object), version)
     }
 
     /// Removes objects no longer referenced, from the given candidates.
@@ -548,7 +551,21 @@ impl Vault {
         Ok(write_private(&self.dir.join(HEADER_FILE), &self.header.encode(&self.master)?)?)
     }
 
-    fn replace_header(&mut self, header: Header) -> Result<()> {
+    /// Takes a newer header, already verified against this vault's key, from a synced copy.
+    pub(crate) fn adopt_header(&mut self, bytes: &[u8], header: Header) -> Result<()> {
+        write_private(&self.dir.join(HEADER_FILE), bytes)?;
+        self.header = header;
+        Ok(())
+    }
+
+    /// Whether this snapshot has already been taken into account.
+    pub(crate) fn knows(&self, snapshot: &str) -> bool {
+        self.seen.contains(snapshot) || self.catalog.ancestors.iter().any(|a| a == snapshot)
+    }
+
+    fn replace_header(&mut self, mut header: Header) -> Result<()> {
+        // Strictly later than the one replaced, even within the same millisecond or clock skew.
+        header.modified = now().max(self.header.modified + 1);
         let old = std::mem::replace(&mut self.header, header);
         if let Err(e) = self.write_header() {
             self.header = old;
@@ -665,7 +682,7 @@ impl Vault {
             slots.push(Slot::new(SlotKind::Recovery, "Recovery key", None, cipher, &Factors::secret(&secret), Vec::new(), &master, t)?);
             code = Some(text);
         }
-        let header = Header { format: 1, vault_id: self.header.vault_id, cipher, created: self.header.created, slots };
+        let header = Header { format: 1, vault_id: self.header.vault_id, cipher, created: self.header.created, modified: t, slots };
 
         let old_catalog = self.catalog.clone();
         let mut moved: BTreeMap<[u8; 16], Version> = BTreeMap::new();
@@ -779,6 +796,13 @@ impl Report {
     pub fn is_healthy(&self) -> bool {
         self.missing.is_empty() && self.corrupt.is_empty() && self.damaged_snapshots.is_empty()
     }
+}
+
+/// Reads an object file at `path` as the version describes it.
+pub(crate) fn open_sealed(path: &Path, version: &Version) -> Result<SealedReader<File>> {
+    let file = open_object(path)?;
+    let len = file.metadata()?.len();
+    Ok(SealedReader::new(file, 0, len, &version.key, &context("object", &version.object))?)
 }
 
 pub(crate) fn object_path(dir: &Path, id: &[u8; 16]) -> PathBuf {

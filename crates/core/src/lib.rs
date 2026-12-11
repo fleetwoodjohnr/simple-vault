@@ -18,6 +18,7 @@ pub mod otp;
 pub mod package;
 pub mod paths;
 pub mod safe;
+pub mod sync;
 pub mod update;
 pub mod vault;
 
@@ -41,6 +42,8 @@ pub enum Error {
     Busy,
     #[error("cancelled")]
     Cancelled,
+    #[error("the remote storage: {0}")]
+    Remote(String),
 }
 
 impl Error {
@@ -56,6 +59,7 @@ impl Error {
             Error::NotFound(_) => "not-found",
             Error::Busy => "busy",
             Error::Cancelled => "cancelled",
+            Error::Remote(_) => "network",
         }
     }
 

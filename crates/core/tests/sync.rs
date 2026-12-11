@@ -6,9 +6,11 @@
 use std::fs;
 use std::path::Path;
 
+use simple_vault_core::Result;
 use simple_vault_core::crypto::{Cipher, Factors, Key, Profile, SlotKind};
 use simple_vault_core::files::{self, OnConflict};
 use simple_vault_core::items::{self, ItemInput};
+use simple_vault_core::sync::{self, Remote};
 use simple_vault_core::vault::{CreateOptions, HEADER_FILE, Vault};
 
 fn open(dir: &Path, device: &str) -> Vault {
@@ -16,12 +18,12 @@ fn open(dir: &Path, device: &str) -> Vault {
 }
 
 /// Copies what is missing, as a sync tool does with new files.
-fn sync(from: &Path, to: &Path) {
+fn copy_new(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap().flatten() {
         let target = to.join(entry.file_name());
         if entry.path().is_dir() {
-            sync(&entry.path(), &target);
+            copy_new(&entry.path(), &target);
         } else if !target.exists() && entry.file_name() != ".lock" {
             fs::copy(entry.path(), target).unwrap();
         }
@@ -47,7 +49,7 @@ fn offline_changes_on_two_computers_all_survive() {
     let shared = save(&mut vault, None, "shared");
     let doomed = save(&mut vault, None, "deleted on a");
     drop(vault);
-    sync(&a, &b);
+    copy_new(&a, &b);
 
     // Offline: both edit the same record, each adds one, one deletes, one adds a file.
     let mut on_a = open(&a, "aaaaaaaa");
@@ -66,8 +68,8 @@ fn offline_changes_on_two_computers_all_survive() {
     files::import(&mut on_b, &[source], None, OnConflict::KeepBoth, &mut |_| true).unwrap();
     drop(on_b);
 
-    sync(&a, &b);
-    sync(&b, &a);
+    copy_new(&a, &b);
+    copy_new(&b, &a);
 
     let expected = ["new on a", "new on b", "shared, edited on a (conflicting copy)", "shared, edited on b"];
     // Both computers reach the same state, whichever order they open in, and stay there.
@@ -78,8 +80,8 @@ fn offline_changes_on_two_computers_all_survive() {
         let report = vault.check(&mut |_| true).unwrap();
         assert!(report.is_healthy(), "{report:?}");
         drop(vault);
-        sync(&a, &b);
-        sync(&b, &a);
+        copy_new(&a, &b);
+        copy_new(&b, &a);
     }
 }
 
@@ -89,7 +91,7 @@ fn another_computers_header_changes_are_kept() {
     let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
     let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
     let (mut on_a, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
-    sync(&a, &b);
+    copy_new(&a, &b);
     let mut on_b = open(&b, "bbbbbbbb");
 
     // A turns on keyring unlock; the sync tool replaces B's header while B has the vault open.
@@ -109,7 +111,7 @@ fn files_that_resurface_after_a_long_time_bring_nothing_back() {
     let (mut vault, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
     let kept = save(&mut vault, None, "kept");
     let doomed = save(&mut vault, None, "purged");
-    sync(&a, &old);
+    copy_new(&a, &old);
     items::set_trashed(&mut vault, &[doomed], true).unwrap();
     items::purge(&mut vault, &[doomed]).unwrap();
     save(&mut vault, Some(kept), "kept, newer");
@@ -118,8 +120,116 @@ fn files_that_resurface_after_a_long_time_bring_nothing_back() {
         vault.save().unwrap();
     }
     drop(vault);
-    sync(&old, &a);
+    copy_new(&old, &a);
 
     let vault = open(&a, "aaaaaaaa");
     assert_eq!(titles(&vault), ["kept, newer"]);
+}
+
+/// A remote that is just a folder: what the engine needs of WebDAV or S3.
+struct Folder(std::path::PathBuf);
+
+impl Remote for Folder {
+    fn list(&mut self, folder: &str) -> Result<Vec<(String, u64)>> {
+        Ok(fs::read_dir(self.0.join(folder))
+            .map(|entries| entries.flatten().map(|e| (e.file_name().into_string().unwrap(), e.metadata().unwrap().len())).collect())
+            .unwrap_or_default())
+    }
+    fn get(&mut self, name: &str, into: &mut dyn std::io::Write, limit: u64) -> Result<bool> {
+        let Ok(file) = fs::File::open(self.0.join(name)) else { return Ok(false) };
+        sync::copy_limited(file, into, limit)?;
+        Ok(true)
+    }
+    fn put(&mut self, name: &str, from: &Path) -> Result<()> {
+        fs::create_dir_all(self.0.join(name).parent().unwrap())?;
+        fs::copy(from, self.0.join(name))?;
+        Ok(())
+    }
+    fn delete(&mut self, name: &str) -> Result<()> {
+        let _ = fs::remove_file(self.0.join(name));
+        Ok(())
+    }
+}
+
+fn through(vault: &mut Vault, remote: &Path) -> Result<sync::Report> {
+    sync::sync(vault, &mut Folder(remote.to_path_buf()), &mut |_| true)
+}
+
+fn add_file(vault: &mut Vault, dir: &Path, name: &str) {
+    let source = dir.join(name);
+    fs::write(&source, name).unwrap();
+    files::import(vault, &[source], None, OnConflict::KeepBoth, &mut |_| true).unwrap();
+}
+
+#[test]
+fn two_computers_through_a_remote() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b, remote) = (tmp.path().join("a"), tmp.path().join("b"), tmp.path().join("remote"));
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut on_a, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
+    let shared = save(&mut on_a, None, "shared");
+    add_file(&mut on_a, tmp.path(), "first.txt");
+    through(&mut on_a, &remote).unwrap();
+
+    let factors = Factors::password(b"password");
+    assert!(sync::download(&mut Folder(remote.clone()), &b, &Factors::password(b"wrong"), "bbbbbbbb", &mut |_| true).is_err());
+    let mut on_b = sync::download(&mut Folder(remote.clone()), &b, &factors, "bbbbbbbb", &mut |_| true).unwrap();
+    assert_eq!(titles(&on_b), ["shared"]);
+
+    // Nothing changed: nothing moves, however often either side syncs.
+    for _ in 0..2 {
+        for vault in [&mut on_a, &mut on_b] {
+            let report = through(vault, &remote).unwrap();
+            assert_eq!((report.uploaded, report.downloaded), (0, 0));
+        }
+    }
+
+    save(&mut on_a, Some(shared), "shared, a");
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    save(&mut on_b, Some(shared), "shared, b");
+    add_file(&mut on_b, tmp.path(), "second.txt");
+    through(&mut on_a, &remote).unwrap();
+    through(&mut on_b, &remote).unwrap();
+    through(&mut on_a, &remote).unwrap();
+    let both = ["shared, a (conflicting copy)", "shared, b"];
+    assert_eq!(titles(&on_a), both);
+    assert_eq!(titles(&on_b), both);
+    assert!(on_a.check(&mut |_| true).unwrap().is_healthy());
+    assert_eq!(on_a.catalog.nodes.len(), 2);
+
+    // A password change reaches the other computer, and is not undone by it.
+    on_a.change_password(b"changed", None, Profile::Performance.kdf(), None).unwrap();
+    through(&mut on_a, &remote).unwrap();
+    through(&mut on_b, &remote).unwrap();
+    assert!(on_b.verify(SlotKind::Password, &Factors::password(b"changed")));
+    through(&mut on_a, &remote).unwrap();
+    assert!(on_a.verify(SlotKind::Password, &Factors::password(b"changed")));
+
+    // After a key rotation the old copy is refused, and sends nothing.
+    on_a.rotate(b"changed", None, Profile::Performance.kdf(), Cipher::Aes256Gcm, &mut |_| true).unwrap();
+    save(&mut on_b, None, "made after the rotation");
+    let before = fs::read_dir(remote.join("catalog")).unwrap().count();
+    assert!(through(&mut on_a, &remote).is_err());
+    assert_eq!(fs::read_dir(remote.join("catalog")).unwrap().count(), before);
+}
+
+#[test]
+fn a_tampering_server_is_noticed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b, remote) = (tmp.path().join("a"), tmp.path().join("b"), tmp.path().join("remote"));
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut on_a, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
+    add_file(&mut on_a, tmp.path(), "file.txt");
+    through(&mut on_a, &remote).unwrap();
+    let shard = fs::read_dir(remote.join("objects")).unwrap().next().unwrap().unwrap().path();
+    let object = fs::read_dir(shard).unwrap().next().unwrap().unwrap().path();
+    let mut bytes = fs::read(&object).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&object, bytes).unwrap();
+    assert!(sync::download(&mut Folder(remote.clone()), &b, &Factors::password(b"password"), "bbbbbbbb", &mut |_| true).is_err());
+    assert!(!b.join(HEADER_FILE).exists() && !b.join("objects").exists());
+
+    // Someone else's vault in the remote folder is never overwritten.
+    let (mut other, _) = Vault::create(&tmp.path().join("other"), b"password", &options, "cccccccc").unwrap();
+    assert!(through(&mut other, &remote).is_err());
 }
