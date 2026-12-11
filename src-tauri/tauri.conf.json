@@ -72,8 +72,11 @@
     "copyright": "Simple Vault contributors",
     "createUpdaterArtifacts": false,
     "linux": {
+      "deb": {
+        "recommends": ["fuse3"]
+      },
       "rpm": {
-        "recommends": ["libappindicator-gtk3"]
+        "recommends": ["libappindicator-gtk3", "fuse3"]
       }
     },
     "fileAssociations": [

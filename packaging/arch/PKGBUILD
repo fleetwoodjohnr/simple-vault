@@ -9,6 +9,7 @@ arch=('x86_64')
 url='https://github.com/fleetwoodjohnr/simple-vault'
 license=('MIT OR Apache-2.0')
 depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme' 'libayatana-appindicator')
+optdepends=('fuse3: open a vault as a drive')
 provides=('simple-vault')
 conflicts=('simple-vault')
 options=('!debug' '!strip') # the release binary as built

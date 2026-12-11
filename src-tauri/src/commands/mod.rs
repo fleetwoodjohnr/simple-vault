@@ -5,6 +5,7 @@
 pub mod backups;
 pub mod browser;
 pub mod device;
+pub mod drive;
 pub mod exchange;
 pub mod fido;
 pub mod files;

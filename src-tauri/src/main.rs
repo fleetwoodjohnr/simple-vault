@@ -3,6 +3,7 @@
 
 mod browser;
 mod commands;
+mod drive;
 mod integrate;
 mod net;
 mod state;
@@ -143,6 +144,7 @@ fn main() {
         .manage(Picks::default())
         .manage(Ops::default())
         .manage(Packages::default())
+        .manage(drive::Drives::default())
         .setup(|app| {
             // Reaching here with a lock request means no copy was running: nothing is unlocked.
             if lock_request(&std::env::args().collect::<Vec<_>>()).is_some() {
@@ -202,6 +204,10 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::drive::drive_get,
+            commands::drive::drive_open,
+            commands::drive::drive_show,
+            commands::drive::drive_close,
             simple_vault_shell::picks::pick,
             simple_vault_shell::picks::take_incoming,
             simple_vault_shell::ops::cancel_op,

@@ -7,6 +7,7 @@ pub mod backup;
 pub mod config;
 #[cfg(test)]
 mod damaged;
+pub mod drive;
 pub mod export;
 pub mod fido;
 pub mod files;

@@ -4,6 +4,10 @@
 //! listed is rejected at the IPC boundary.
 
 const COMMANDS: &[&str] = &[
+    "drive_get",
+    "drive_open",
+    "drive_show",
+    "drive_close",
     "pick",
     "take_incoming",
     "cancel_op",

@@ -2,7 +2,7 @@
 (verified update) are covered by the release rehearsal, not here.
 
 Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
-import filecmp, os, subprocess, sys, time
+import filecmp, os, shutil, subprocess, sys, time
 
 import xkeys
 import browser
@@ -30,6 +30,18 @@ def field(label):
 def says(text):
     """The innermost element showing the text, however React split it into text nodes."""
     return f"//*[contains(normalize-space(.), '{text}') and not(*[contains(normalize-space(.), '{text}')])]"
+
+
+# Drives need FUSE; without it the button is not offered and these steps are skipped.
+FUSE = os.path.exists("/dev/fuse") and shutil.which("fusermount3") is not None
+
+
+def open_drive():
+    s.click(labelled("Folders", "button"))
+    s.click(labelled("Open as a drive"))
+    s.click("//*[@role='dialog']//button[normalize-space(.)='Open drive']")
+    s.wait("//*[@role='status']//code")
+    return s.js("return document.querySelector('[role=status] code').textContent")
 
 
 def pick(*paths):
@@ -183,6 +195,22 @@ assert pixel[:3] == [0, 0, 255], f"the PDF was not drawn: {pixel}"
 s.shot("05b-pdf")
 s.keys("\ue00c")
 
+if FUSE:
+    step("7b", "open the files as a read-only drive")
+    mounted = open_drive()
+    with open(os.path.join(mounted, "letter.txt"), "rb") as shown, open(single, "rb") as original:
+        assert shown.read() == original.read()
+    assert os.path.isdir(os.path.join(mounted, "Documents"))
+    try:
+        open(os.path.join(mounted, "new.txt"), "w")
+        raise AssertionError("the drive can be written to")
+    except OSError:
+        pass
+    s.shot("05c-drive")
+    s.click(button("Close drive"))
+    s.wait(labelled("Open as a drive"))
+    assert not os.path.exists(mounted)
+
 # An original can be deleted once its exact contents are in the vault.
 spare = os.path.join(work, "spare.txt")
 open(spare, "w").write("only a copy\n")
@@ -281,6 +309,10 @@ s.wait(says("Master password changed"), 120)
 s.shot("11-security")
 
 step(14, "lock and prevent access")
+if FUSE:
+    # Locking closes a drive even while a program holds one of its files open.
+    mounted = open_drive()
+    held = open(os.path.join(mounted, "letter.txt"), "rb", buffering=0)
 # With a record open, locking must not leave an error behind.
 s.click(labelled("All Items", "button"))
 s.click("(//*[normalize-space(text())='Example account'])[1]")
@@ -288,6 +320,13 @@ s.wait(button("Edit"))
 s.click(labelled("Lock all vaults"))
 time.sleep(1)
 assert not s.els(says("the vault is locked")), "an error appeared on locking"
+if FUSE:
+    assert not os.path.exists(os.path.join(mounted, "letter.txt")), "the drive is still there after locking"
+    try:
+        raise AssertionError(f"read after locking: {held.read()[:40]!r}")
+    except OSError:
+        pass
+    held.close()
 s.click(labelled("All Items", "button"))
 s.wait(field("Master password"))
 assert not s.els(says("Example account"))

@@ -15,6 +15,8 @@ use simple_vault_shell::packages::Packages;
 use simple_vault_shell::{CmdError, CmdResult, locked};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::drive::Drives;
+
 type Slot = Arc<Mutex<Option<Vault>>>;
 
 pub struct AppState {
@@ -167,7 +169,7 @@ pub fn lock(app: &AppHandle, ids: Option<Vec<String>>, reason: &str) {
     let all = ids.is_none();
     app.state::<Ops>().cancel_all();
     let ids = ids.unwrap_or_else(|| state.open_ids());
-    let closed: Vec<String> = ids.into_iter().filter(|id| state.close(id)).collect();
+    let closed: Vec<String> = ids.iter().filter(|id| state.close(id)).cloned().collect();
     if all {
         app.state::<Packages>().close_all();
     }
@@ -175,6 +177,8 @@ pub fn lock(app: &AppHandle, ids: Option<Vec<String>>, reason: &str) {
         state.clipboard.clear(None);
         let _ = app.emit("locked", (closed, reason));
     }
+    // After the vaults, so that a drive being opened right now sees them locked.
+    app.state::<Drives>().close(if all { None } else { Some(&ids) });
 }
 
 /// Locks when the computer sleeps or its screen locks, for vaults that ask for that.
@@ -190,7 +194,11 @@ pub fn watch_session(app: AppHandle) {
                 .collect();
             let handle = handle.clone();
             // Off the notification thread: locking may wait for a running operation.
-            tauri::async_runtime::spawn_blocking(move || lock(&handle, Some(ids), reason));
+            tauri::async_runtime::spawn_blocking(move || {
+                // Drives close even for vaults that stay unlocked.
+                handle.state::<Drives>().close(None);
+                lock(&handle, Some(ids), reason)
+            });
         })
         .await;
         if let Err(e) = result {

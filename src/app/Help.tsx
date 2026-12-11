@@ -66,6 +66,15 @@ const TOPICS = {
       'It offers a login only on the site it was saved for. A warning about a lookalike address means the page is a different site: do not type your password there.',
     ],
   },
+  drive: {
+    title: 'Open files as a drive',
+    text: [
+      'On the Files or Folders page, press Open as a drive to see the vault in your file manager. Linux only; install fuse3 if the button is missing.',
+      'The drive is read-only and shows the files as they were when you opened it. To change a file, export it and add it again as a new version.',
+      'Closing the drive, locking, sleep and screen lock remove it, even while a program has a file open. Reading from it does not delay the automatic lock.',
+      'Programs that open these files may keep copies, such as thumbnails, caches and recent-file lists, which closing the drive does not remove.',
+    ],
+  },
   recovery: {
     title: 'Recovery key',
     text: [

@@ -212,4 +212,5 @@ export interface RemoteInput extends RemoteInfo { secret: string }
 export interface SyncReport { downloaded: number; uploaded: number; incomplete: number }
 export interface SyncDownload { remote: RemoteInput; name: string; folder: number | null; password: string; keyfile: number | null }
 export interface BrowserPairing { name: string; origin: string; token: string; added: number }
+export interface DriveStatus { available: boolean; path: string | null }
 export interface BrowserStatus { available: boolean; enabled: boolean; browsers: string[]; pairings: BrowserPairing[] }

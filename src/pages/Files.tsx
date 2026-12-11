@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ChevronRight, Copy, Download, ExternalLink, File, FilePlus2, Folder, FolderInput, FolderPlus, History, PackagePlus, Pencil, Star, Tags, Trash2, Undo2, Upload,
+  ChevronRight, Copy, Download, ExternalLink, File, FilePlus2, Folder, FolderInput, FolderPlus, History, PackagePlus, Pencil, Star, Tags, Trash2, Undo2,
+  HardDrive, Upload,
 } from 'lucide-react'
 import { api } from '../lib/ipc'
 import { bytes, date, dateTime } from '../lib/format'
-import type { NodeInfo, Picked, VersionInfo } from '../lib/types'
+import type { DriveStatus, NodeInfo, Picked, VersionInfo } from '../lib/types'
 import { Btn, CtxContent, CtxItem, CtxMenu, CtxSep, CtxTrigger, IconBtn, Modal, cx, inputCls } from '../ui'
 import { Empty, Page } from '../app/shared'
-import { askText, choose, confirm, get, mutate, run, runOp, set, toast, useApp } from '../app/store'
+import { askText, choose, confirm, get, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
 import { Preview, canPreview } from '../shared/Preview'
 
 type Sort = 'name' | 'size' | 'modified'
@@ -96,6 +97,20 @@ export function Files({ tree }: { tree: boolean }) {
     set({ focus: null })
   }, [focus])
   useEffect(() => setSelected([]), [current, tree])
+
+  const [drive, setDrive] = useState<DriveStatus | null>(null)
+  const checkDrive = async () => setDrive(await api.driveGet(vault))
+  useEffect(() => void run(checkDrive), [vault])
+  const openDrive = async () => {
+    const ok = await confirm(
+      'Open these files as a drive?',
+      'Until you close the drive or lock the vault, every program you run can read the files. The system and other programs may keep copies, such as thumbnails and recent-file lists, which stay after it closes. The drive is read-only and shows the files as they are now.',
+      'Open drive'
+    )
+    if (!ok) return
+    await withAuth('Open the drive', (auth) => api.driveOpen(vault, auth))
+    await checkDrive()
+  }
 
   const open = (n: NodeInfo) => {
     if (n.dir) {
@@ -200,6 +215,11 @@ export function Files({ tree }: { tree: boolean }) {
               <Copy className="size-4" />
             </IconBtn>
           )}
+          {drive?.available && !drive.path && (
+            <IconBtn label="Open as a drive" onClick={() => run(openDrive)}>
+              <HardDrive className="size-4" />
+            </IconBtn>
+          )}
           <IconBtn label="Add a folder" onClick={() => run(() => pickAndImport('folder', current))}>
             <Upload className="size-4" />
           </IconBtn>
@@ -210,6 +230,24 @@ export function Files({ tree }: { tree: boolean }) {
       }
     >
       <div className="flex h-full min-h-0 flex-col border-t border-border">
+        {drive?.path && (
+          <div role="status" className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-[12.5px]">
+            <span className="min-w-0 flex-1">
+              Open as a read-only drive at <code className="break-all">{drive.path}</code>
+            </span>
+            <Btn onClick={() => run(() => api.driveShow(vault))}>Show</Btn>
+            <Btn
+              onClick={() =>
+                run(async () => {
+                  await api.driveClose(vault)
+                  await checkDrive()
+                })
+              }
+            >
+              Close drive
+            </Btn>
+          </div>
+        )}
         {tree && (
           <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 px-4 py-2 text-[12.5px]">
             <button className="rounded px-1 hover:bg-hover" onClick={() => setFolder(null)}>

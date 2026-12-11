@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Open a vault’s files as a read-only drive (Linux).
 - Quick search shows favorites and recently used records before you type.
 
 ## 0.2.0

@@ -4,6 +4,10 @@
   "identifier": "main",
   "permissions": [
     "core:event:default",
+    "allow-drive-get",
+    "allow-drive-open",
+    "allow-drive-show",
+    "allow-drive-close",
     "allow-pick",
     "allow-take-incoming",
     "allow-cancel-op",
