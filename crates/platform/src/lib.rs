@@ -4,6 +4,7 @@
 #![deny(unsafe_code)]
 
 pub mod clipboard;
+pub mod keyring;
 pub mod session_watch;
 
 /// Whether a system tray can be created. The Linux tray code aborts the process when none of

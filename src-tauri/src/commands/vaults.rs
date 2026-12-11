@@ -52,6 +52,7 @@ pub struct Info {
     version: &'static str,
     platform: &'static str,
     portable: bool,
+    tray: bool,
     default_folder: String,
     vaults: Vec<VaultStatus>,
     prefs: Prefs,
@@ -63,12 +64,13 @@ pub struct Info {
 }
 
 #[tauri::command]
-pub fn app_info(state: State<'_, AppState>) -> Info {
+pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> Info {
     let config = state.config();
     Info {
         version: super::update::VERSION,
         platform: std::env::consts::OS,
         portable: state.paths.portable,
+        tray: app.tray_by_id("tray").is_some(),
         default_folder: state.paths.data.display().to_string(),
         vaults: config
             .vaults
@@ -217,6 +219,9 @@ pub fn vault_add(picks: State<'_, Picks>, state: State<'_, AppState>, token: u32
 pub async fn vault_forget(app: AppHandle, id: String) -> CmdResult<()> {
     blocking(move || {
         lock(&app, Some(vec![id.clone()]), "removed");
+        if let Some(header) = app.state::<AppState>().config().vault(&id).ok().and_then(|v| read_header(&v.path).ok()) {
+            super::device::forget(&super::device::device_slots(&header));
+        }
         app.state::<AppState>().update_config(|c| {
             c.forget(&id);
             Ok(())
@@ -511,7 +516,12 @@ pub async fn vault_remove_slot(app: AppHandle, id: String, auth: Reauth, slot: S
         }
         app.state::<AppState>().with(&id, |v| {
             auth.check(&app, v)?;
-            Ok(v.remove_slot(&raw)?)
+            let device = super::device::device_slots(v.header()).contains(&raw);
+            v.remove_slot(&raw)?;
+            if device {
+                super::device::forget(&[raw]);
+            }
+            Ok(())
         })
     })
     .await
@@ -536,7 +546,10 @@ pub async fn vault_rotate(
             let mut operation = Operation::start(&app, op, bytes * 2);
             let backup = folder.join(format!("{} before key rotation {}.svbackup", v.name(), now()));
             simple_vault_core::backup::full(v, &backup, &mut operation.callback())?;
-            Ok(v.rotate(auth.password.as_bytes(), key.as_ref(), kdf, cipher, &mut operation.callback())?)
+            let devices = super::device::device_slots(v.header());
+            let code = v.rotate(auth.password.as_bytes(), key.as_ref(), kdf, cipher, &mut operation.callback())?;
+            super::device::forget(&devices);
+            Ok(code)
         })
     })
     .await

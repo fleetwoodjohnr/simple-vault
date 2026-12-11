@@ -291,6 +291,36 @@ s.type_into(field("Master password"), NEW_PASSWORD)
 s.click(button("Unlock"))
 s.wait(says("Example account"), 120)
 
+# Opt-in unlock through the system keyring: on, used, removed.
+s.click(labelled("Security Center", "button"))
+if os.environ.get("E2E_KEYRING"):
+    def confirm_password():
+        s.type_into("//*[@role='dialog']//input[@aria-label='Master password']", NEW_PASSWORD)
+        s.click("//*[@role='dialog']//button[normalize-space(.)='OK']")
+
+    s.click(button("Turn on…"))
+    confirm_password()
+    s.wait(labelled("Remove System keyring"), 120)
+    s.click(labelled("Lock all vaults"))
+    s.click(labelled("All Items", "button"))
+    s.click(button("Unlock with the system keyring"))
+    s.wait(says("Example account"), 120)
+    s.click(labelled("Security Center", "button"))
+    s.click(labelled("Remove System keyring"))
+    s.click("//*[@role='dialog']//button[normalize-space(.)='Remove']")
+    confirm_password()
+    s.wait(button("Turn on…"), 60)
+    s.click(labelled("Lock all vaults"))
+    s.click(labelled("All Items", "button"))
+    s.wait(field("Master password"))
+    assert not s.els(button("Unlock with the system keyring"))
+    s.type_into(field("Master password"), NEW_PASSWORD)
+    s.click(button("Unlock"))
+    s.wait(says("Example account"), 120)
+else:
+    s.wait(says("no keyring service is running"), 60)
+    s.click(labelled("All Items", "button"))
+
 # What `simple-vault-cli lock-all` does: a second launch tells the running app to lock.
 def environment_of(program):
     for pid in filter(str.isdigit, os.listdir("/proc")):

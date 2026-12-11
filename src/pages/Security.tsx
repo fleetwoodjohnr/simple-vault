@@ -48,6 +48,11 @@ export function Security() {
   const [backup, setBackup] = useState(false)
   const [report, setReport] = useState<Report | null>(null)
   const [log, setLog] = useState<Event[] | null>(null)
+  /** Whether a keyring service answers; unknown until asked. */
+  const [keyring, setKeyring] = useState<boolean | null>(null)
+  useEffect(() => {
+    api.keyringAvailable().then(setKeyring, () => setKeyring(false))
+  }, [])
   useEffect(() => {
     setReport(null)
     setLog(null)
@@ -96,6 +101,10 @@ export function Security() {
     if (!(await confirm(`Remove ${SLOT_NAMES[slot.kind]}?`, 'It will no longer open this vault.', 'Remove', true))) return
     const auth = await askAuth('Confirm removal')
     if (auth) await mutate(() => api.vaultRemoveSlot(vault.id, auth, slot.id))
+  }
+  const enableKeyring = async () => {
+    const auth = await askAuth('Turn on system keyring unlock')
+    if (auth) await mutate(() => api.vaultEnableKeyring(vault.id, auth))
   }
   const check = async () => {
     const r = await runOp('Checking every file', (op) => api.vaultCheck(vault.id, op))
@@ -146,6 +155,20 @@ export function Security() {
                 </IconBtn>
               </Row>
             ))}
+          {!overview.slots.some((x) => x.kind === 'device') && (
+            <Row
+              title="System keyring unlock"
+              hint={
+                keyring === false
+                  ? 'Not available: no keyring service is running on this computer.'
+                  : 'Off. Opens this vault without the password for anyone signed in to your account here, and any program running as you. It is not biometric.'
+              }
+            >
+              <Btn size="sm" disabled={!keyring} onClick={() => run(enableKeyring)}>
+                Turn on…
+              </Btn>
+            </Row>
+          )}
           <Row title="Recovery key" hint={recovery ? `Made ${date(recovery.created)}. Making a new one cancels it.` : 'None. A forgotten password would lose the vault.'}>
             {recovery && (
               <>

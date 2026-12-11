@@ -595,16 +595,18 @@ impl Vault {
     }
 
     /// Adds an unlock method backed by a high-entropy secret.
-    pub fn add_secret_slot(&mut self, kind: SlotKind, label: &str, secret: &Key, extra: Vec<u8>) -> Result<()> {
+    pub fn add_secret_slot(&mut self, kind: SlotKind, label: &str, secret: &Key, extra: Vec<u8>) -> Result<[u8; 16]> {
         if kind == SlotKind::Password {
             return Err(Error::invalid("use change_password"));
         }
         let slot = Slot::new(kind, label, None, self.header.cipher, &Factors::secret(secret), extra, &self.master, now())?;
+        let id = slot.id;
         let mut header = self.header.clone();
         header.slots.push(slot);
         self.replace_header(header)?;
         self.log("security-change", &format!("unlock method added: {label}"));
-        self.save()
+        self.save()?;
+        Ok(id)
     }
 
     pub fn remove_slot(&mut self, id: &[u8; 16]) -> Result<()> {

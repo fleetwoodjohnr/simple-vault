@@ -54,6 +54,19 @@ export function Unlock() {
     }
   }
 
+  const withKeyring = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const warnings = await api.vaultUnlockKeyring(vault.id)
+      await refresh()
+      warnings.forEach((w) => toast(w, 'error'))
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
   const hasRecovery = peek?.slots.some((s) => s.kind === 'recovery')
   return (
     <Centered title={vault.name}>
@@ -77,6 +90,11 @@ export function Unlock() {
         <Btn variant="primary" type="submit" className="w-full" disabled={busy || !password || (!recovery && !!peek?.keyfile && !keyfile)}>
           {busy ? 'Unlocking…' : 'Unlock'}
         </Btn>
+        {peek?.slots.some((s) => s.kind === 'device') && (
+          <Btn type="button" className="w-full" disabled={busy} onClick={() => void withKeyring()}>
+            Unlock with the system keyring
+          </Btn>
+        )}
         {hasRecovery && (
           <button
             type="button"

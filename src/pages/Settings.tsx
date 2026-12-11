@@ -136,7 +136,11 @@ export function SettingsPage() {
         </Card>
 
         <Card title="Window and desktop">
-          {toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')}
+          {info.tray ? (
+            toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')
+          ) : (
+            <Row title="System tray" hint="Not available: this system has no tray library (libayatana-appindicator or libappindicator)." />
+          )}
           {toggle('notifications', 'System notifications', 'For locking after inactivity and failed automatic backups. They never show vault contents.')}
           {integrated !== null && (
             <Row title="File manager menu" hint="Adds “Encrypt with Simple Vault” to files and folders.">

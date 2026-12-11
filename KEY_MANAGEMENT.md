@@ -31,6 +31,16 @@ recovery key ───────────────┘                   
 |---|---|---|
 | Master password | password, plus keyfile if configured | Exactly one such slot |
 | Recovery key | 32-character code | Opens the vault alone, without password or keyfile |
+| System keyring (off by default) | being signed in to the account that turned it on | See below |
+
+**System keyring unlock** stores a random key in the operating system's credential store
+(Secret Service, Credential Manager or Keychain), which opens its own keyslot without the
+password or keyfile. It is not biometric: anyone using your signed-in account, and any program
+running as you, can obtain that key and open the vault. Actions that ask for the master
+password (such as exporting) still ask for it. Changing the password does not turn it off.
+Removing it, rotating keys, or removing the vault from the list deletes the stored key; if the
+vault's drive is not connected when you remove it from the list, the entry stays in the keyring.
+Tested on Linux with GNOME Keyring; **never run** on Windows or macOS.
 
 A **keyfile** (`.svkey`, or any file up to 64 MiB) is a second factor: both it and the
 password are required. Changing one byte of it, or losing it, leaves only the recovery key.

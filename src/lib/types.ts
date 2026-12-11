@@ -42,6 +42,7 @@ export interface Info {
   version: string
   platform: string
   portable: boolean
+  tray: boolean
   default_folder: string
   vaults: VaultStatus[]
   prefs: Prefs
