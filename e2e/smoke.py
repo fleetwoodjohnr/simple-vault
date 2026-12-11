@@ -2,7 +2,7 @@
 (verified update) are covered by the release rehearsal, not here.
 
 Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
-import filecmp, os, sys, time
+import filecmp, os, subprocess, sys, time
 
 from wd import Session
 
@@ -257,6 +257,18 @@ assert not s.els(says("Example account"))
 s.type_into(field("Master password"), PASSWORD)
 s.click(button("Unlock"))
 s.wait("//*[@role='alert']", 60)
+assert not s.els(says("Example account"))
+s.type_into(field("Master password"), NEW_PASSWORD)
+s.click(button("Unlock"))
+s.wait(says("Example account"), 120)
+
+# What `simple-vault-cli lock-all` does: a second launch tells the running app to lock.
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    if os.path.realpath(f"/proc/{pid}/exe") == os.path.realpath(app):
+        env = dict(e.split("=", 1) for e in open(f"/proc/{pid}/environ").read().split("\0") if "=" in e)
+        break
+subprocess.run([app, "--lock-all"], env=env, timeout=30, check=True)
+s.wait(field("Master password"), 30)
 assert not s.els(says("Example account"))
 s.type_into(field("Master password"), NEW_PASSWORD)
 s.click(button("Unlock"))
