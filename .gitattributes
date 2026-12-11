@@ -1,0 +1,2 @@
+# Signed files and their test fixtures must be byte-for-byte the same on every platform.
+* text=auto eol=lf

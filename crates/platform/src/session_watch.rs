@@ -68,11 +68,11 @@ mod native {
             (WM_POWERBROADCAST, n) if n == PBT_APMSUSPEND as usize => Some("sleep"),
             _ => None,
         };
-        if let Some(reason) = reason {
-            if !callback.is_null() {
-                // Never unwind across the OS callback boundary.
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { (*callback)(reason) }));
-            }
+        if let Some(reason) = reason
+            && !callback.is_null()
+        {
+            // Never unwind across the OS callback boundary.
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { (*callback)(reason) }));
         }
         unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
     }
