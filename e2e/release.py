@@ -107,6 +107,43 @@ def first_run():
         sys.exit(0)  # the driver session, and the restarted app in it, are shut down by the caller
 
 
+def drive():
+    """The hardened AppImage can mount a drive (0.3.0 and later), and save into one if offered."""
+    s.click("//button[@aria-label='Folders']")
+    time.sleep(2)  # the button appears once the app has said whether it can
+    if not s.els("//*[@aria-label='Open as a drive']"):
+        print("  no drive in this version, or no FUSE here", flush=True)
+        return
+    s.click("//*[@aria-label='New folder']")
+    s.type_into("//*[@role='dialog']//input", "inside")
+    s.keys("\ue007")
+    s.wait(says("inside"))
+    s.click("//*[@aria-label='Open as a drive']")
+    writable = False
+    s.wait("//*[@role='dialog']//button[normalize-space(.)='Continue' or normalize-space(.)='Open drive']")
+    if s.els("//*[@role='dialog']//button[normalize-space(.)='Continue']"):
+        s.click("//*[@role='dialog']//button[normalize-space(.)='Continue']")
+        s.click("//*[@role='dialog']//button[starts-with(normalize-space(.), 'Allow saving')]")
+        writable = True
+    else:
+        s.click("//*[@role='dialog']//button[normalize-space(.)='Open drive']")
+    s.wait("//*[@role='status']//code", 60)
+    mounted = s.js("return document.querySelector('[role=status] code').textContent")
+    assert os.listdir(mounted) == ["inside"], os.listdir(mounted)
+    if writable:
+        path = os.path.join(mounted, "inside", "note.txt")
+        with open(path, "w") as f:
+            f.write("saved into a released build")
+        assert open(path).read() == "saved into a released build"
+    s.click(button("Show"))
+    time.sleep(3)
+    screen("release-drive")
+    s.click(button("Close drive"))
+    s.wait("//*[@aria-label='Open as a drive']")
+    assert not os.path.exists(mounted)
+    print(f"  drive mounted and closed{', and a file saved into it' if writable else ''}", flush=True)
+
+
 if after:
     s = Session(app, shots)
     s.type_into(field("Master password"), PASSWORD)
@@ -119,6 +156,8 @@ if after:
     print(f"  updated itself to {new}; the vault and record are intact", flush=True)
 else:
     first_run()
+
+drive()
 
 # The system file chooser must work in the hardened release build. Last, because it stays open:
 # without a window manager a keypress cannot be aimed at it.
