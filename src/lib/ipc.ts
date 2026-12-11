@@ -104,6 +104,10 @@ export const api = {
   versionRestore: (id: string, node: string, index: number) => call<void>('version_restore', { id, node, index }),
   versionDelete: (id: string, node: string, index: number) => call<void>('version_delete', { id, node, index }),
   filesDuplicates: (id: string) => call<string[][]>('files_duplicates', { id }),
+  importPreview: (id: string, source: T.ImportSource) => call<T.ImportPreview>('import_preview', { id, source }),
+  importApply: (id: string, source: T.ImportSource, duplicates: string, leaveOut: number[]) =>
+    call<T.Imported>('import_apply', { id, source, duplicates, leaveOut }),
+  exportRecords: (id: string, request: T.ExportRequest, auth: T.Auth) => call<string>('export_records', { id, export: request, auth }),
   packageCreate: (
     pkg: {
       source: number | null

@@ -33,6 +33,8 @@ function registerCommands() {
     keys: 'Mod-o',
     run: () => run(async () => set({ pkg: await api.pick('open', 'Open a package', 'package') })),
   })
+  define({ id: 'import', label: 'Import passwords from another app', needsOpen: true, run: () => set({ dialog: { kind: 'import' } }) })
+  define({ id: 'export', label: 'Export records', needsOpen: true, run: () => set({ dialog: { kind: 'export' } }) })
   define({ id: 'restore', label: 'Restore a backup', run: () => set({ dialog: { kind: 'restore' } }) })
   define({ id: 'sidebar', label: 'Show or hide the sidebar', keys: 'Mod-b', global: true, run: () => setUi({ nav: { hidden: [], ...ui().nav, collapsed: !ui().nav?.collapsed } }) })
   define({ id: 'privacy', label: 'Privacy mode (blur contents)', keys: 'Mod-Shift-p', global: true, run: () => setUi({ privacy: !ui().privacy }) })

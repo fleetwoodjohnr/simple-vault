@@ -189,3 +189,17 @@ export interface Preview { created: number; records: number; files: number; byte
 export interface Hit { vault: string; items: string[]; files: string[] }
 export interface Code { code: string; remaining: number | null; period: number | null }
 export interface UpdateStatus { current: string; version: string | null; notes: string | null; stale: boolean; blocked: string | null }
+
+export type Target =
+  | 'title' | 'username' | 'password' | 'url' | 'notes' | 'totp' | 'category' | 'tags' | 'favorite'
+  | 'type' | 'fields' | 'field' | 'secret' | 'skip'
+export interface ImportSource { file: number; password: string | null; keyfile: number | null; mapping: Target[] | null }
+export interface ImportPreview {
+  format: string
+  columns: { name: string; target: Target }[]
+  rows: { title: string; username: string; kind: ItemKind; matched: 'new' | 'identical' | 'differs'; attachments: number }[]
+  warnings: string[]
+}
+export interface Imported { added: number; updated: number; skipped: number; attachments: number; warnings: string[] }
+export type ExportFormat = 'package' | 'kdbx' | 'json' | 'csv'
+export interface ExportRequest { items: string[] | null; format: ExportFormat; dest: number; password: string; strength: Strength }

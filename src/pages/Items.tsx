@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowDownUp, Copy, ExternalLink, Eye, EyeOff, Grid3x3, KeyRound, List, Paperclip, Pencil, Plus, QrCode, Star, Tags, Trash2, Undo2, X,
+  ArrowDownUp, ArrowLeftRight, Copy, ExternalLink, Eye, EyeOff, Grid3x3, KeyRound, List, Paperclip, Pencil, Plus, QrCode, Star, Tags, Trash2, Undo2, X,
 } from 'lucide-react'
 import { api } from '../lib/ipc'
 import { bytes, date, dateTime } from '../lib/format'
@@ -109,6 +109,7 @@ export function Items({ page }: { page: PageId }) {
           </CtxItem>
           <CtxItem onSelect={() => run(() => transfer(false))}>Copy to another vault…</CtxItem>
           <CtxItem onSelect={() => run(() => transfer(true))}>Move to another vault…</CtxItem>
+          <CtxItem onSelect={() => set({ dialog: { kind: 'export', items: ids } })}>Export…</CtxItem>
         </>
       )}
       <CtxSep />
@@ -161,6 +162,19 @@ export function Items({ page }: { page: PageId }) {
           <IconBtn label={grid ? 'Show as list' : 'Show as grid'} onClick={() => setUi({ view: grid ? 'list' : 'grid' })}>
             {grid ? <List className="size-4" /> : <Grid3x3 className="size-4" />}
           </IconBtn>
+          {!trash && (
+            <Menu>
+              <MenuTrigger asChild>
+                <IconBtn label="Import and export">
+                  <ArrowLeftRight className="size-4" />
+                </IconBtn>
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem onSelect={() => set({ dialog: { kind: 'import' } })}>Import…</MenuItem>
+                <MenuItem onSelect={() => set({ dialog: { kind: 'export' } })}>Export all…</MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
           {!trash && (
             <Btn variant="primary" onClick={() => setEditing({ detail: null, kind: defaultKind[page] ?? 'login' })}>
               <Plus className="size-3.5" /> New

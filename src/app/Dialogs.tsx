@@ -5,6 +5,7 @@ import { bytes, dateTime, eta, plural } from '../lib/format'
 import type { Credential, NodeInfo, Picked, Preview, Recipe, Strength, Summary } from '../lib/types'
 import { Btn, Field, IconBtn, Kbd, Modal, Slider, Segmented, Switch, cx, inputCls } from '../ui'
 import { allCommands, available, formatShortcut, runCommand, shortcutFor } from './commands'
+import { Export, Import } from './Exchange'
 import { Card, KeyfilePicker, NewPassword, PasswordInput, Row, StrengthPicker } from './shared'
 import { copied, get, go, refresh, run, runOp, selectVault, set, toast, useApp } from './store'
 
@@ -18,6 +19,8 @@ export function Dialogs() {
       {dialog?.kind === 'shortcuts' && <Shortcuts />}
       {dialog?.kind === 'generator' && <Generator />}
       {dialog?.kind === 'new-vault' && <NewVault />}
+      {dialog?.kind === 'import' && <Import />}
+      {dialog?.kind === 'export' && <Export items={dialog.items} />}
       {dialog?.kind === 'restore' && <Restore source={dialog.source} />}
       {dialog?.kind === 'recovery' && <RecoveryKey code={dialog.code} vault={dialog.vault} />}
       <NewPasswordAfterRecovery />

@@ -21,6 +21,8 @@ export type Dialog =
   | { kind: 'shortcuts' }
   | { kind: 'generator' }
   | { kind: 'new-vault' }
+  | { kind: 'import' }
+  | { kind: 'export'; items?: string[] }
   | { kind: 'restore'; source?: Picked }
   | { kind: 'recovery'; code: string; vault: string }
 
