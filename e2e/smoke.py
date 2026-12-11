@@ -273,10 +273,17 @@ s.click(button("Unlock"))
 s.wait(says("Example account"), 120)
 
 # What `simple-vault-cli lock-all` does: a second launch tells the running app to lock.
-for pid in filter(str.isdigit, os.listdir("/proc")):
-    if os.path.realpath(f"/proc/{pid}/exe") == os.path.realpath(app):
-        env = dict(e.split("=", 1) for e in open(f"/proc/{pid}/environ").read().split("\0") if "=" in e)
-        break
+def environment_of(program):
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.readlink(f"/proc/{pid}/exe") == os.path.realpath(program):
+                return dict(e.split("=", 1) for e in open(f"/proc/{pid}/environ").read().split("\0") if "=" in e)
+        except OSError:
+            pass  # Another user's process, or one that just ended.
+    raise AssertionError(f"{program} is not running")
+
+
+env = environment_of(app)
 subprocess.run([app, "--lock-all"], env=env, timeout=30, check=True)
 s.wait(field("Master password"), 30)
 assert not s.els(says("Example account"))
