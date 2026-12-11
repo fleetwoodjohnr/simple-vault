@@ -23,6 +23,10 @@ keys, update signing keys.
 | Stolen vault, package or backup | AEAD encryption; Argon2id; optional keyfile or security key | A weak password can be guessed offline. Local throttling cannot stop that |
 | Modified, truncated or reordered ciphertext | STREAM chunking, context-bound keys, header MAC | Denial of service by destroying data. Keep backups |
 | Rolling a vault back to an older copy | Not prevented | Whoever controls the storage can restore old, validly encrypted state |
+| Weak master password | Strength shown, weak ones warned about; Argon2id makes each guess costly; failed unlocks are slowed in the app | Encryption cannot make a guessable password strong, and a copied vault is attacked outside the app |
+| Damaged vault files | Everything is authenticated; the previous catalog is used if the newest is damaged; integrity check; backups | Damage to the only copy of an object loses that file |
+| Unwanted export of plaintext | Exporting records asks for the master password; plain record formats and decrypted files warn first | Whoever uses an unlocked vault can read and copy from it |
+| Another program swapping files mid-operation | Extraction stays inside the chosen folder through directory handles; writes go to temporary names and are renamed | A program running as you can change your files at any time |
 | Nonce reuse | One-use stream keys | None known |
 | Hostile package (traversal, links, bombs, huge headers) | Path rules, no link extraction, bounded headers and KDF, declared sizes enforced | Parser bugs. Parsers are fuzzed |
 | Symlinks in imported folders | Never followed; reported as skipped | — |

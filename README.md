@@ -44,8 +44,9 @@ Download from [Releases](https://github.com/fleetwoodjohnr/simple-vault/releases
 
 Automated end-to-end tests run on Linux x86_64 only: Fedora (development) and Ubuntu 22.04 (CI).
 The published AppImage is also installed, used and updated on Ubuntu 22.04; on Fedora it
-has only been checked to start. No other distribution has been tried. The Arch package and Flatpak bundle are best-effort and
-untested. Windows and macOS builds are compiled and unit-tested by CI and have **never been run
+has only been checked to start. The `.deb` and `.rpm` packages of 0.2.0 were installed, and the
+program started without a window, on Ubuntu 22.04 and 24.04, Debian 13 and Fedora 43. The Arch
+package and Flatpak bundle are best-effort and untested. Windows and macOS builds are compiled and unit-tested by CI and have **never been run
 by a person**. There are no code-signing certificates: Windows and macOS will warn that the
 publisher is unknown.
 
@@ -71,12 +72,25 @@ minisign -Vm SHA256SUMS -P "$(base64 -d src-tauri/update-keys/active.pub | tail 
 gh attestation verify <file> --repo fleetwoodjohnr/simple-vault
 ```
 
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Forgotten master password | Use the recovery key (*Use the recovery key instead* on the lock screen). Without either, the data cannot be recovered by anyone |
+| “This vault is in use by another program” | Close the other copy of Simple Vault or `simple-vault-cli`. A sync that was cancelled may need a moment to stop |
+| The AppImage does not start | Install `libfuse2`, or run it with `--appimage-extract-and-run` |
+| No tray icon | Install the appindicator library (`libayatana-appindicator`); the Flatpak has none |
+| No *Open as a drive* button | Linux only; install `fuse3`. Not available in the Flatpak |
+| The browser extension cannot connect | Turn on Settings → *Browser integration*, then restart the browser. Browsers installed as Flatpak or Snap cannot connect |
+| An update says it cannot confirm it is current | The release information is more than 180 days old; download from the releases page and verify it as above |
+| Windows or macOS warns about an unknown publisher | Expected: the builds have no code-signing certificate. Verify the download first |
+
 ## Documentation
 
 [Threat model](THREAT_MODEL.md) · [Cryptography](CRYPTOGRAPHY.md) · [Key management](KEY_MANAGEMENT.md) ·
 [File formats](FILE_FORMAT.md) · [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) ·
 [Security policy](SECURITY.md) · [Building](BUILD.md) · [Contributing](CONTRIBUTING.md) ·
-[Changelog](CHANGELOG.md)
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ## License
 

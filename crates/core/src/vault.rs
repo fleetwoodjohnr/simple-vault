@@ -1000,6 +1000,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn formats_from_a_newer_version_are_refused_not_guessed_at() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (v, _) = Vault::create(tmp.path(), b"pw", &options(), "aaaaaaaa").unwrap();
+        drop(v);
+        let path = tmp.path().join(HEADER_FILE);
+        let mut bytes = fs::read(&path).unwrap();
+        let at = bytes.windows(10).position(|w| w == br#""format":1"#).unwrap() + 9;
+        bytes[at] = b'2';
+        fs::write(&path, &bytes).unwrap();
+        let error = read_header(tmp.path()).map(drop).unwrap_err();
+        assert!(error.to_string().contains("newer version"), "{error}");
+
+        let newer = format!(r#"{{"format":{}}}"#, CATALOG_FORMAT + 1);
+        assert!(decode_catalog(newer.as_bytes()).unwrap_err().to_string().contains("newer version"));
+    }
+
+    #[test]
     fn tampered_header_and_objects_are_detected() {
         let tmp = tempfile::tempdir().unwrap();
         let (mut v, _) = Vault::create(tmp.path(), b"pw", &options(), "aaaaaaaa").unwrap();

@@ -15,6 +15,33 @@ and described in the advisory and the changelog.
 
 Only the latest release is supported.
 
+## What has been tested
+
+All of it by the project itself, mostly on Linux x86_64.
+
+- Known-answer tests for the ciphers, key derivation and one-time codes; tamper, truncation,
+  reordering and wrong-key tests for every encrypted format.
+- Hostile packages (traversal, planted links, false sizes), killed writers, damaged snapshots,
+  tampered updates and a tampering sync server.
+- Seeded random damage to headers, packages and import files in every test run; coverage-guided
+  fuzz targets for the parsers in `fuzz/` (`cargo +nightly fuzz run header`, also `import`,
+  `package`, `address`), run by hand and only briefly so far.
+- The real application driven end to end on Linux, including a lock while a drive is open.
+- A 4 GiB file encrypted and decrypted unchanged, with memory use set by the key-derivation
+  setting (about 260 MiB on *Strong*), not by the file's size. One 4-core computer; no other
+  hardware has been measured.
+
+## Not verified
+
+- No independent security review.
+- Windows and macOS: compiled and unit-tested by CI, never run by a person. Windows Hello has
+  never run on a computer that has it.
+- Security keys: never used with a real one.
+- Sync: only against stand-in servers written for the tests.
+- Browser extension: only loaded unpacked in Chromium.
+- Imports: only sample files written for the tests, not exports from each product.
+- Linux on ARM, the Arch package and the Flatpak.
+
 ## Release signing
 
 Releases are built by GitHub Actions with build provenance and then signed with a key that is
