@@ -4802,7 +4802,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "simple-vault"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "serde",
@@ -4825,7 +4825,7 @@ dependencies = [
 
 [[package]]
 name = "simple-vault-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "rpassword",
@@ -4839,7 +4839,7 @@ dependencies = [
 
 [[package]]
 name = "simple-vault-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "cap-std",
@@ -4872,7 +4872,7 @@ dependencies = [
 
 [[package]]
 name = "simple-vault-crypto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aead-stream",
  "aes-gcm",
@@ -4893,7 +4893,7 @@ dependencies = [
 
 [[package]]
 name = "simple-vault-platform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "apple-native-keyring-store",
  "arboard",
@@ -4914,7 +4914,7 @@ dependencies = [
 
 [[package]]
 name = "simple-vault-reader"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "simple-vault-platform",
@@ -4927,7 +4927,7 @@ dependencies = [
 
 [[package]]
 name = "simple-vault-shell"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",

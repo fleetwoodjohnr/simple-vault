@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Optional unlock through the system keyring (off by default).
+- Settings says so when there is no system tray.
+
 ## 0.1.0 — first pre-release
 
 - Encrypted vaults with password, keyfile and recovery key, and security profiles.
@@ -8,7 +13,6 @@
 - Import from other password managers; encrypted, KeePass and plain exports.
 - Password health checks and an on-request breach check.
 - Command-line tool, `simple-vault-cli`.
-- Optional unlock through the system keyring.
 - Encrypted copy of the recovery key; removing originals after adding files.
 - Built-in help, first-run setup, quick-access shortcut, file-manager menu, notifications.
 - Portable encrypted packages and Simple Vault Reader.

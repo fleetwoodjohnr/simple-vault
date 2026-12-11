@@ -3,7 +3,7 @@
   "productName": "Simple Vault Reader",
   "mainBinaryName": "simple-vault-reader",
   "identifier": "dev.simplevault.reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1460",
