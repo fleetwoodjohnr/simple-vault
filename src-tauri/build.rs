@@ -4,6 +4,9 @@
 //! listed is rejected at the IPC boundary.
 
 const COMMANDS: &[&str] = &[
+    "hello_available",
+    "vault_enable_hello",
+    "vault_unlock_hello",
     "drive_get",
     "drive_open",
     "drive_show",

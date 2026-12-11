@@ -205,6 +205,9 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::fido::hello_available,
+            commands::fido::vault_enable_hello,
+            commands::fido::vault_unlock_hello,
             commands::drive::drive_get,
             commands::drive::drive_open,
             commands::drive::drive_show,

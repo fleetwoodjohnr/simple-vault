@@ -4,6 +4,8 @@
 #![deny(unsafe_code)]
 
 pub mod clipboard;
+#[cfg(windows)]
+pub mod hello;
 pub mod keyring;
 pub mod session_watch;
 

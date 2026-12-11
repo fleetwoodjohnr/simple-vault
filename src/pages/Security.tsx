@@ -51,6 +51,8 @@ export function Security() {
   const [log, setLog] = useState<Event[] | null>(null)
   const [securityKeys, setSecurityKeys] = useState(false)
   useEffect(() => void api.securityKeyAvailable().then(setSecurityKeys, () => {}), [])
+  const [hello, setHello] = useState(false)
+  useEffect(() => void api.helloAvailable().then(setHello, () => {}), [])
   /** Whether a keyring service answers; unknown until asked. */
   const [keyring, setKeyring] = useState<boolean | null>(null)
   useEffect(() => {
@@ -114,6 +116,11 @@ export function Security() {
     await mutate(async () => (await api.vaultEnableSecurityKey(vault.id, auth, pin), toast('Security key added.', 'success')))
   }
 
+  const addHello = async () => {
+    const auth = await askAuth('Turn on Windows Hello unlock')
+    if (auth) await mutate(async () => (await api.vaultEnableHello(vault.id, auth), toast('Windows Hello added.', 'success')))
+  }
+
   const enableKeyring = async () => {
     const auth = await askAuth('Turn on system keyring unlock')
     if (auth) await mutate(() => api.vaultEnableKeyring(vault.id, auth))
@@ -167,6 +174,16 @@ export function Security() {
                 </IconBtn>
               </Row>
             ))}
+          {hello && (
+            <Row
+              title="Windows Hello unlock"
+              hint="Experimental: never yet run on a computer with Windows Hello. Adds a way to open this vault on this computer with your face, fingerprint or Windows PIN. The master password keeps working."
+            >
+              <Btn size="sm" onClick={() => run(addHello)}>
+                Add…
+              </Btn>
+            </Row>
+          )}
           {securityKeys && (
             <Row
               title="Security key unlock"

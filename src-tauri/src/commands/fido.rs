@@ -1,5 +1,6 @@
-//! Security-key unlock. Linux only: Windows reserves these devices for its own interface, and
-//! macOS has not been looked at. Never yet used with a real key.
+//! Unlock with a security key (Linux only: Windows reserves these devices for its own interface,
+//! and macOS has not been looked at) or with Windows Hello. Neither has been used with real
+//! hardware.
 
 use simple_vault_core::Zeroizing;
 use simple_vault_core::crypto::{Factors, SlotKind};
@@ -69,6 +70,73 @@ mod usb {
     }
 }
 
+#[cfg(windows)]
+mod hello {
+    use simple_vault_core::fido::{SecurityKey, secret_from_signature};
+    use simple_vault_core::{Error, Result, Uuid, Zeroizing};
+    use simple_vault_platform::hello;
+
+    pub struct Hello;
+
+    impl SecurityKey for Hello {
+        fn register(&mut self, _: &str) -> Result<Vec<u8>> {
+            let name = format!("simple-vault-{}", Uuid::new_v4().simple());
+            hello::create(&name).map_err(Error::invalid)?;
+            Ok(name.into_bytes())
+        }
+
+        fn secret(&mut self, credential: &[u8], salt: &[u8; 32], _: &str) -> Result<Zeroizing<[u8; 32]>> {
+            let name = std::str::from_utf8(credential).map_err(|_| Error::invalid("the Windows Hello entry is damaged"))?;
+            Ok(secret_from_signature(&hello::sign(name, salt).map_err(Error::invalid)?))
+        }
+    }
+}
+
+#[cfg(windows)]
+fn hello_key() -> CmdResult<Box<dyn fido::SecurityKey>> {
+    Ok(Box::new(hello::Hello))
+}
+
+#[cfg(not(windows))]
+fn hello_key() -> CmdResult<Box<dyn fido::SecurityKey>> {
+    Err(CmdError::invalid("Windows Hello is only on Windows"))
+}
+
+#[cfg(windows)]
+use simple_vault_platform::hello::available as hello_supported;
+
+#[cfg(not(windows))]
+fn hello_supported() -> bool {
+    false
+}
+
+#[tauri::command]
+pub async fn hello_available() -> CmdResult<bool> {
+    blocking(|| Ok(hello_supported())).await
+}
+
+#[tauri::command]
+pub async fn vault_enable_hello(app: AppHandle, id: String, auth: Reauth) -> CmdResult<()> {
+    blocking(move || {
+        let mut key = hello_key()?;
+        app.state::<AppState>().with(&id, |v| {
+            auth.check(&app, v)?;
+            Ok(fido::add(v, &mut *key, "", SlotKind::Hello, "Windows Hello")?)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn vault_unlock_hello(app: AppHandle, id: String) -> CmdResult<Vec<String>> {
+    blocking(move || {
+        let path = app.state::<AppState>().config().vault(&id)?.path.clone();
+        let secret = fido::secret_for(&read_header(&path)?, SlotKind::Hello, &mut *hello_key()?, "")?;
+        unlock_with(&app, &id, SlotKind::Hello, &Factors::secret(&secret))
+    })
+    .await
+}
+
 /// A Flatpak has no access to the device.
 fn available() -> bool {
     cfg!(target_os = "linux") && !std::path::Path::new("/.flatpak-info").exists()
@@ -103,7 +171,7 @@ pub async fn vault_enable_security_key(app: AppHandle, id: String, auth: Reauth,
 pub async fn vault_unlock_security_key(app: AppHandle, id: String, pin: Zeroizing<String>) -> CmdResult<Vec<String>> {
     blocking(move || {
         let path = app.state::<AppState>().config().vault(&id)?.path.clone();
-        let secret = fido::secret_for(&read_header(&path)?, &mut *key()?, &pin)?;
+        let secret = fido::secret_for(&read_header(&path)?, SlotKind::Fido2, &mut *key()?, &pin)?;
         unlock_with(&app, &id, SlotKind::Fido2, &Factors::secret(&secret))
     })
     .await

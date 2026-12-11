@@ -39,6 +39,11 @@ touches the key three times: once to make the credential and twice to check that
 answer. The key's credential is not removed when you remove the slot; it takes no space on keys
 that do not store it. Rotating keys removes the slot.
 
+**Windows Hello unlock** (experimental, never run on a computer with Hello) adds a keyslot
+opened by a signature from a Hello key made for it, which Windows releases after a face,
+fingerprint or PIN check. Enrolment signs twice and writes nothing unless both signatures match.
+The Hello key stays on the computer after the slot is removed; it opens nothing then.
+
 **System keyring unlock** stores a random key in the operating system's credential store
 (Secret Service, Credential Manager or Keychain), which opens its own keyslot without the
 password or keyfile. It is not biometric: anyone using your signed-in account, and any program

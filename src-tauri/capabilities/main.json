@@ -4,6 +4,9 @@
   "identifier": "main",
   "permissions": [
     "core:event:default",
+    "allow-hello-available",
+    "allow-vault-enable-hello",
+    "allow-vault-unlock-hello",
     "allow-drive-get",
     "allow-drive-open",
     "allow-drive-show",

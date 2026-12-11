@@ -1,10 +1,11 @@
-//! Unlock with a FIDO2 security key (the `hmac-secret` extension). It is an additional way in,
-//! never a requirement: the password keeps working, so the worst a faulty key can do is not open
+//! Unlock with a FIDO2 security key (the `hmac-secret` extension) or a Windows Hello key, which
+//! plays the same part. It is an additional way in, never a requirement: the password keeps working, so the worst a faulty key can do is not open
 //! the vault this way.
 //!
-//! The key's PIN is always used. Without it, holding the key would be enough, and keys answer
+//! A security key's PIN is always used. Without it, holding the key would be enough, and keys answer
 //! differently with and without it.
 
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::crypto::{Key, SlotKind, random};
@@ -25,26 +26,37 @@ pub fn enroll(vault: &mut Vault, key: &mut dyn SecurityKey, pin: &str) -> Result
     if pin.is_empty() {
         return Err(Error::invalid("enter the security key's PIN; set one first if it has none"));
     }
+    add(vault, key, pin, SlotKind::Fido2, "Security key")
+}
+
+/// A deterministic signature over the salt, as Windows Hello gives, made into a secret.
+pub fn secret_from_signature(signature: &[u8]) -> Zeroizing<[u8; 32]> {
+    Zeroizing::new(Sha256::digest(signature).into())
+}
+
+/// [`enroll`] for any [`SecurityKey`]; nothing is written unless it repeats its answer.
+pub fn add(vault: &mut Vault, key: &mut dyn SecurityKey, pin: &str, kind: SlotKind, label: &str) -> Result<()> {
     let credential = key.register(pin)?;
     let salt = random::<32>();
     // Ask twice: only an answer the key can repeat is worth relying on.
     let first = key.secret(&credential, &salt, pin)?;
     if *first != *key.secret(&credential, &salt, pin)? {
-        return Err(Error::invalid("this security key gave two different answers, so it cannot be used; nothing was changed"));
+        return Err(Error::invalid("this key gave two different answers, so it cannot be used; nothing was changed"));
     }
-    vault.add_secret_slot(SlotKind::Fido2, "Security key", &Key::from_bytes(&first), [&salt[..], &credential].concat())?;
+    vault.add_secret_slot(kind, label, &Key::from_bytes(&first), [&salt[..], &credential].concat())?;
     Ok(())
 }
 
-/// The secret of the first security-key slot that the plugged-in key can answer.
-pub fn secret_for(header: &Header, key: &mut dyn SecurityKey, pin: &str) -> Result<Key> {
-    let mut last = Error::NotFound("a security key for this vault");
-    for slot in header.slots.iter().filter(|s| s.kind == SlotKind::Fido2) {
+/// The secret of the first slot of this kind that the key can answer.
+pub fn secret_for(header: &Header, kind: SlotKind, key: &mut dyn SecurityKey, pin: &str) -> Result<Key> {
+    let mut last = Error::NotFound("a key for this vault");
+    for slot in header.slots.iter().filter(|s| s.kind == kind) {
         let Some((salt, credential)) = slot.extra.split_first_chunk::<32>() else { continue };
         match key.secret(credential, salt, pin) {
             Ok(secret) => return Ok(Key::from_bytes(&secret)),
-            // Trying the next slot would spend another of the key's few PIN attempts.
-            Err(e) if e.to_string().contains("PIN") => return Err(e),
+            // Trying the next slot would spend another of the key's few PIN attempts, or ask
+            // again after the person said no.
+            Err(e) if e.to_string().contains("PIN") || e.to_string().contains("cancelled") => return Err(e),
             Err(e) => last = e,
         }
     }
@@ -54,8 +66,6 @@ pub fn secret_for(header: &Header, key: &mut dyn SecurityKey, pin: &str) -> Resu
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
-
-    use sha2::{Digest, Sha256};
 
     use super::*;
     use crate::crypto::{Cipher, Factors, Profile};
@@ -111,12 +121,12 @@ mod tests {
         drop(vault);
         let header = read_header(&dir).unwrap();
         for key in [&mut first, &mut second] {
-            let secret = secret_for(&header, key, "1234").unwrap();
+            let secret = secret_for(&header, SlotKind::Fido2, key, "1234").unwrap();
             drop(Vault::unlock(&dir, SlotKind::Fido2, &Factors::secret(&secret), "aaaaaaaa").unwrap());
         }
-        assert!(secret_for(&header, &mut Fake::default(), "1234").is_err(), "a stranger's key");
+        assert!(secret_for(&header, SlotKind::Fido2, &mut Fake::default(), "1234").is_err(), "a stranger's key");
         second.asked = 0;
-        assert!(secret_for(&header, &mut second, "0000").is_err());
+        assert!(secret_for(&header, SlotKind::Fido2, &mut second, "0000").is_err());
         assert_eq!(second.asked, 1, "one wrong PIN costs one attempt");
 
         let mut vault = Vault::unlock(&dir, SlotKind::Password, &Factors::password(b"password"), "aaaaaaaa").unwrap();
@@ -125,7 +135,33 @@ mod tests {
             vault.remove_slot(&id).unwrap();
         }
         drop(vault);
-        assert!(secret_for(&read_header(&dir).unwrap(), &mut first, "1234").is_err());
+        assert!(secret_for(&read_header(&dir).unwrap(), SlotKind::Fido2, &mut first, "1234").is_err());
         Vault::unlock(&dir, SlotKind::Password, &Factors::password(b"password"), "aaaaaaaa").unwrap();
+    }
+
+    /// Windows Hello's part: a signature that is the same every time for the same input.
+    struct Signer;
+
+    impl SecurityKey for Signer {
+        fn register(&mut self, _: &str) -> Result<Vec<u8>> {
+            Ok(b"credential".to_vec())
+        }
+        fn secret(&mut self, credential: &[u8], salt: &[u8; 32], _: &str) -> Result<Zeroizing<[u8; 32]>> {
+            Ok(secret_from_signature(&[credential, salt].concat()))
+        }
+    }
+
+    #[test]
+    fn a_signing_key_gets_its_own_kind_of_slot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("v");
+        let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+        let (mut vault, _) = Vault::create(&dir, b"password", &options, "aaaaaaaa").unwrap();
+        add(&mut vault, &mut Signer, "", SlotKind::Hello, "Windows Hello").unwrap();
+        drop(vault);
+        let header = read_header(&dir).unwrap();
+        assert!(secret_for(&header, SlotKind::Fido2, &mut Signer, "").is_err());
+        let secret = secret_for(&header, SlotKind::Hello, &mut Signer, "").unwrap();
+        Vault::unlock(&dir, SlotKind::Hello, &Factors::secret(&secret), "aaaaaaaa").unwrap();
     }
 }

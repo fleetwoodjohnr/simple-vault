@@ -38,6 +38,7 @@ keys, update signing keys.
 | Local process talking to the app | Owner-only socket and pairing token | Malware running as you is out of scope |
 | Tampered or stale update | Offline-signed metadata with expiry and version floor, signed artifacts | Compromise of the build runner before signing; provenance is checked, not rebuilt |
 | Compromised dependency | Lockfiles, audit in CI, pinned actions | Cannot be eliminated |
+| Stolen computer with Windows Hello unlock on | The key slot opens only with a signature Windows releases after face, fingerprint or PIN; off by default | Never tried on real hardware; as strong as your Windows sign-in, and a short PIN is protected only by Windows’ own attempt limit |
 | Files shown as a drive | Off until you open it and confirm; read-only, no programs run from it, only your user; closed and its keys dropped on lock, sleep and screen lock, even with a file open | Every program running as you can read it while open; thumbnails, caches and recent-file lists made by other programs stay afterwards |
 | Temporary files from external viewers | Built-in previews; warning before external open | Other programs keep their own caches |
 | Deleted plaintext recovery | Encrypt from the start; wiping offered with its limits stated | SSDs, copy-on-write filesystems and snapshots keep old blocks |

@@ -49,6 +49,8 @@ Factors, 32 bytes each, in this order:
 
 A `fido2` slot's `extra` is a 32-byte salt followed by the credential ID; its secret is the key's
 `hmac-secret` output for them, with the relying party `simplevault.local` and the PIN used.
+A `hello` slot's `extra` is a 32-byte salt followed by the name of a Windows Hello key; its secret
+is `SHA-256` of that key's signature over the salt.
 
 `kek = HKDF-SHA256(ikm = factors, salt = salt, info = "simple-vault/kek/v1" ‖ binding)` where
 `binding` is the compact JSON array `[id, kind, kdf-or-null, salt, keyfile, extra]`.

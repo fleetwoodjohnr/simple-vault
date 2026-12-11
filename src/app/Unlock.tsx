@@ -19,6 +19,8 @@ export function Unlock() {
   const [busy, setBusy] = useState(false)
   const [securityKeys, setSecurityKeys] = useState(false)
   useEffect(() => void api.securityKeyAvailable().then(setSecurityKeys, () => {}), [])
+  const [hello, setHello] = useState(false)
+  useEffect(() => void api.helloAvailable().then(setHello, () => {}), [])
 
   useEffect(() => {
     if (vault?.available) void run(async () => setPeek(await api.vaultPeek(vault.id)))
@@ -103,6 +105,11 @@ export function Unlock() {
         {peek?.slots.some((s) => s.kind === 'device' && s.here) && (
           <Btn type="button" className="w-full" disabled={busy} onClick={() => void other(() => api.vaultUnlockKeyring(vault.id))}>
             Unlock with the system keyring
+          </Btn>
+        )}
+        {hello && peek?.slots.some((s) => s.kind === 'hello') && (
+          <Btn type="button" className="w-full" disabled={busy} onClick={() => void other(() => api.vaultUnlockHello(vault.id))}>
+            Unlock with Windows Hello
           </Btn>
         )}
         {securityKeys && peek?.slots.some((s) => s.kind === 'fido2') && (
