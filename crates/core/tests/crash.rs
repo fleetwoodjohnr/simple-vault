@@ -21,14 +21,15 @@ fn unlock(dir: &Path) -> Vault {
 fn writer(dir: &Path) -> ! {
     let mut vault = unlock(dir);
     let source = dir.with_extension("source");
-    for n in vault.catalog.items.len().. {
+    let mut n = vault.catalog.items.len();
+    loop {
         std::fs::write(&source, vec![n as u8; 100_000 + n]).unwrap();
         files::import(&mut vault, std::slice::from_ref(&source), None, OnConflict::KeepBoth, &mut |_| true).unwrap();
         items::save(&mut vault, ItemInput { title: format!("record {n}"), ..Default::default() }).unwrap();
         println!("saved {n}");
         std::io::stdout().flush().unwrap();
+        n += 1;
     }
-    unreachable!()
 }
 
 #[test]
