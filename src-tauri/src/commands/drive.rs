@@ -1,10 +1,12 @@
 //! Showing a vault's files as a drive.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use serde::Serialize;
 use simple_vault_core::drive::Tree;
-use simple_vault_core::vault::Vault;
 use simple_vault_shell::{CmdError, CmdResult, blocking};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
@@ -34,6 +36,33 @@ pub fn drive_get(app: AppHandle, id: String) -> DriveStatus {
     DriveStatus { available: available(), path: app.state::<Drives>().path(&id) }
 }
 
+fn access(app: &AppHandle, id: &str) -> Access {
+    let (changing, losing, id) = (app.clone(), app.clone(), id.to_string());
+    let refreshing = Arc::new(AtomicBool::new(false));
+    Access {
+        change: Box::new(move |change| {
+            let state = changing.state::<AppState>();
+            // `try_with`: a drive must never make anything wait.
+            state.try_with(&id, |v| Ok(change(v)?))?;
+            // Saving is use; programs that only look around a drive do not save.
+            state.active();
+            // One refresh for a burst of saves, so that the window is not forever reading.
+            if !refreshing.swap(true, Ordering::SeqCst) {
+                let (app, refreshing) = (changing.clone(), refreshing.clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(500));
+                    refreshing.store(false, Ordering::SeqCst);
+                    let _ = app.emit("changed", ());
+                });
+            }
+            Ok(())
+        }),
+        lost: Box::new(move |name| {
+            crate::notify(&losing, &format!("{name} could not be saved into the vault. Save it again, or close the drive to retry."));
+        }),
+    }
+}
+
 #[tauri::command]
 pub async fn drive_open(app: AppHandle, id: String, writable: bool, auth: Option<Reauth>) -> CmdResult<PathBuf> {
     blocking(move || {
@@ -48,15 +77,7 @@ pub async fn drive_open(app: AppHandle, id: String, writable: bool, auth: Option
             (Some(auth), true) => auth.check(&app, v).map(drop),
             (None, true) => Err(CmdError::new("reauth", "confirm your password to open the files as a drive")),
         })?;
-        let access = writable.then(|| {
-            let (app, id) = (app.clone(), id.clone());
-            Box::new(move |change: &mut dyn FnMut(&mut Vault) -> simple_vault_core::Result<()>| {
-                // `try_with`: a drive must never make anything wait.
-                app.state::<AppState>().try_with(&id, |v| Ok(change(v)?))?;
-                let _ = app.emit("changed", ());
-                Ok(())
-            }) as Access
-        });
+        let access = writable.then(|| access(&app, &id));
         app.state::<Drives>().open(&id, &root(&state), &name, access, || state.try_with(&id, |v| Ok(Tree::snapshot(v))))
     })
     .await
@@ -71,10 +92,12 @@ pub async fn drive_show(app: AppHandle, id: String) -> CmdResult<()> {
 #[tauri::command]
 pub async fn drive_close(app: AppHandle, id: String) -> CmdResult<()> {
     blocking(move || {
-        if app.state::<Drives>().unsaved(&id) {
-            return Err(CmdError::invalid(
-                "a program is still saving to the drive; close the file there first, or lock the vault to discard it",
-            ));
+        let unsaved = app.state::<Drives>().unsaved(&id);
+        if !unsaved.is_empty() {
+            let files = unsaved.join(", ");
+            return Err(CmdError::invalid(format!(
+                "not saved yet: {files}. Close it in the program using it, or lock the vault to discard it."
+            )));
         }
         app.state::<Drives>().close(Some(&[id]));
         Ok(())

@@ -6,7 +6,7 @@ old session cannot follow an app that replaces itself.
 
 Usage: release.py APPIMAGE SHOTS DISPLAY [NEW_VERSION]     up to and including the install
        release.py APPIMAGE SHOTS DISPLAY NEW_VERSION after  reopens the updated app"""
-import hashlib, os, subprocess, sys, time
+import hashlib, os, shutil, subprocess, sys, time
 
 import xkeys
 from wd import Session
@@ -112,7 +112,12 @@ def drive():
     s.click("//button[@aria-label='Folders']")
     time.sleep(2)  # the button appears once the app has said whether it can
     if not s.els("//*[@aria-label='Open as a drive']"):
-        print("  no drive in this version, or no FUSE here", flush=True)
+        s.click("//button[@aria-label='Settings']")
+        version = s.text(says("This is version")).split()[-1]
+        fuse = os.path.exists("/dev/fuse") and shutil.which("fusermount3")
+        # A skip is only right where there can be no drive.
+        assert not fuse or tuple(map(int, version.split("."))) < (0, 3, 0), f"{version} offers no drive although FUSE is here"
+        print(f"  no drive: version {version}, FUSE {'present' if fuse else 'absent'}", flush=True)
         return
     s.click("//*[@aria-label='New folder']")
     s.type_into("//*[@role='dialog']//input", "inside")

@@ -48,6 +48,15 @@ impl Entry {
 
 pub struct Tree(Vec<Entry>);
 
+/// Names programs give to files that only exist while they work.
+fn is_temporary(name: &str) -> bool {
+    name.starts_with('.')
+        || name.ends_with('~')
+        || name.ends_with(".tmp")
+        || name.ends_with("-journal")
+        || (name.starts_with('#') && name.ends_with('#'))
+}
+
 impl Tree {
     /// Everything in the vault that is not in the Trash.
     pub fn snapshot(vault: &Vault) -> Tree {
@@ -79,6 +88,11 @@ impl Tree {
 
     pub fn get(&self, number: u64) -> Option<&Entry> {
         self.0.get(usize::try_from(number.checked_sub(ROOT)?).ok()?)
+    }
+
+    pub fn name(&self, number: u64) -> Option<&str> {
+        let parent = self.get(self.get(number)?.parent)?;
+        parent.children.iter().find(|(_, n)| **n == number).map(|(name, _)| name.as_str())
     }
 
     /// Random access to a file's contents; every chunk is authenticated as it is read.
@@ -137,7 +151,7 @@ impl Tree {
         self.set_file(vault, number, version)
     }
 
-    /// Moves a file or an empty folder to Trash. Hidden and backup files a program made here
+    /// Moves a file or an empty folder to Trash. Temporary and backup files a program made here
     /// are deleted outright, so that its temporary files do not pile up there.
     pub fn remove(&mut self, vault: &mut Vault, parent: u64, name: &str) -> Result<()> {
         let number = self.child(parent, name).ok_or(Error::NotFound("the file"))?;
@@ -146,7 +160,7 @@ impl Tree {
         if !entry.children.is_empty() {
             return Err(Error::invalid("the folder is not empty"));
         }
-        if entry.made_here && (name.starts_with('.') || name.ends_with('~')) {
+        if entry.made_here && is_temporary(name) {
             files::purge(vault, &[id])?;
         } else {
             files::set_trashed(vault, &[id], true)?;

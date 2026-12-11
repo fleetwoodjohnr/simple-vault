@@ -91,3 +91,30 @@ fn saving_renaming_and_removing_keep_history_and_trash() {
     let number = tree.get(ROOT).unwrap().children["final.txt"];
     assert!(tree.save(&mut vault, number, &vec![0; 2 << 20]).is_err());
 }
+
+/// Some editors save by moving the original aside and writing a new file. The history then stays
+/// with the file moved aside, which ends up in the Trash: nothing is lost, but not where one
+/// would first look. Help says so.
+#[test]
+fn a_backup_style_save_leaves_the_history_in_the_trash() {
+    let tmp = tempfile::tempdir().unwrap();
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut vault, _) = Vault::create(&tmp.path().join("v"), b"password", &options, "aaaaaaaa").unwrap();
+    let mut tree = Tree::snapshot(&vault);
+    let a = tree.create(&mut vault, ROOT, "a.txt", false).unwrap();
+    tree.save(&mut vault, a, b"one").unwrap();
+    tree.save(&mut vault, a, b"two").unwrap();
+    // Seen as if from a later session: not a file the program just made.
+    let mut tree = Tree::snapshot(&vault);
+
+    tree.rename(&mut vault, ROOT, "a.txt", ROOT, "a.txt~").unwrap();
+    let new = tree.create(&mut vault, ROOT, "a.txt", false).unwrap();
+    tree.save(&mut vault, new, b"three").unwrap();
+    tree.remove(&mut vault, ROOT, "a.txt~").unwrap();
+
+    let count = |trashed: bool| {
+        let node = vault.catalog.nodes.values().find(|n| n.meta.trashed.is_some() == trashed).unwrap();
+        files::versions(&vault, &node.meta.id).unwrap().len()
+    };
+    assert_eq!((count(false), count(true)), (1, 2));
+}

@@ -2,7 +2,7 @@
 (verified update) are covered by the release rehearsal, not here.
 
 Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
-import filecmp, os, shutil, subprocess, sys, time
+import filecmp, os, shutil, subprocess, sys, time, tempfile
 
 import xkeys
 import browser
@@ -217,6 +217,35 @@ if FUSE:
     with open(os.path.join(mounted, "saved-on-drive.txt"), "w") as f:
         f.write("written through the drive\n")
     s.wait(says("saved-on-drive.txt"), 15)
+    # Many saves in a row, while the window reloads after each: none may be lost.
+    os.mkdir(os.path.join(mounted, "many"))
+    failed, started = [], time.time()
+    for i in range(100):
+        try:
+            with open(os.path.join(mounted, "many", f"f{i}"), "w") as f:
+                f.write(str(i))
+        except OSError as error:
+            failed.append((i, error.errno))
+    print(f"  100 saves in {time.time() - started:.1f} s, {len(failed)} refused", flush=True)
+    # A file manager's "Move to Trash" must not make a trash folder inside the vault.
+    if shutil.which("gio"):
+        victim = os.path.join(mounted, "many", "f0")
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home, XDG_DATA_HOME=os.path.join(home, "data"))
+            trashed = subprocess.run(["gio", "trash", victim], env=env, capture_output=True, text=True)
+        print(f"  gio trash: exit {trashed.returncode} {trashed.stderr.strip()[:160]}", flush=True)
+        assert not [n for n in os.listdir(mounted) if n.startswith(".Trash")]
+        assert os.path.exists(victim) == (trashed.returncode != 0)
+        if not os.path.exists(victim):
+            with open(victim, "w") as f:
+                f.write("0")
+    time.sleep(2)
+    s.click(button("Close drive"))
+    s.wait(labelled("Open as a drive"))
+    # A new drive reads from the vault itself.
+    mounted = open_drive()
+    wrong = [i for i in range(100) if not os.path.exists(os.path.join(mounted, "many", f"f{i}")) or open(os.path.join(mounted, "many", f"f{i}")).read() != str(i)]
+    assert not failed and not wrong, f"refused {failed[:5]}, lost or wrong {wrong[:10]}"
     s.click(button("Close drive"))
     s.wait(labelled("Open as a drive"))
 

@@ -70,9 +70,11 @@ const TOPICS = {
     title: 'Open files as a drive',
     text: [
       'On the Files or Folders page, press Open as a drive to see the vault in your file manager. Linux only; install fuse3 if the button is missing.',
-      'It opens read-only unless you choose to allow saving. With saving allowed, a saved file becomes a new version, the old one stays in its history, and deleted files go to the Trash.',
+      'It opens read-only unless you choose to allow saving. With saving allowed, a saved file becomes a new version and deleted files go to the vault’s Trash. A file manager’s own “Move to Trash” is refused, so choose to delete.',
+      'Some editors save by renaming the old file aside and writing a new one. The new file then starts a fresh history, and the old one, with its versions, is in the Trash.',
       'A file being saved is held in memory until the program closes it, so files over 256 MB cannot be written this way: add those with Add files. Locking discards anything not yet saved.',
-      'The drive shows the files as they were when you opened it, plus what is done on the drive itself.',
+      'The drive shows the files as they were when you opened it, plus what is done on the drive itself. If a file is changed in the app or by sync meanwhile, saving it from the drive puts the drive’s version on top; the other stays in its history.',
+      'Saving counts as using the vault and puts off the automatic lock. Only reading does not.',
       'Closing the drive, locking, sleep and screen lock remove it, even while a program has a file open. Reading from it does not delay the automatic lock.',
       'Programs that open these files may keep copies, such as thumbnails, caches and recent-file lists, which closing the drive does not remove.',
     ],

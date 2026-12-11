@@ -19,9 +19,14 @@ use linux::Drive;
 #[cfg(not(target_os = "linux"))]
 use none::Drive;
 
-/// Runs one change on the vault, refusing rather than waiting if it is busy. Having it makes a
-/// drive writable.
-pub type Access = Box<dyn Fn(&mut dyn FnMut(&mut Vault) -> simple_vault_core::Result<()>) -> CmdResult<()> + Send + Sync>;
+/// What a drive needs to be writable.
+pub struct Access {
+    /// Runs one change on the vault, or answers "busy" without running it rather than wait.
+    #[allow(clippy::type_complexity)]
+    pub change: Box<dyn Fn(&mut dyn FnMut(&mut Vault) -> simple_vault_core::Result<()>) -> CmdResult<()> + Send + Sync>,
+    /// Told the name of a file that could not be stored after its program had closed it.
+    pub lost: Box<dyn Fn(&str) + Send + Sync>,
+}
 
 #[derive(Default)]
 pub struct Drives(Mutex<HashMap<String, Drive>>);
@@ -49,9 +54,9 @@ impl Drives {
         locked(&self.0).get(id).map(|d| d.path.clone())
     }
 
-    /// Whether a program is still writing something that closing would lose.
-    pub fn unsaved(&self, id: &str) -> bool {
-        locked(&self.0).get(id).is_some_and(Drive::unsaved)
+    /// The files closing the drive would lose, after trying once more to store them.
+    pub fn unsaved(&self, id: &str) -> Vec<String> {
+        locked(&self.0).get(id).map(Drive::unsaved).unwrap_or_default()
     }
 
     /// Mounts under `root`. `snapshot` runs while the list of drives is held, so a lock that
@@ -99,8 +104,8 @@ mod none {
             Err(std::io::Error::other("drives are only available on Linux"))
         }
         pub fn eject(self) {}
-        pub fn unsaved(&self) -> bool {
-            false
+        pub fn unsaved(&self) -> Vec<String> {
+            Vec::new()
         }
     }
 }
@@ -115,7 +120,7 @@ mod linux {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, Mutex, mpsc};
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use fuser::{
         BackgroundSession, BsdFileFlags, Config, Errno, FileAttr, FileHandle, FileType, Filesystem, FopenFlags, Generation, INodeNo,
@@ -124,7 +129,7 @@ mod linux {
     };
     use simple_vault_core::Zeroizing;
     use simple_vault_core::crypto::SealedReader;
-    use simple_vault_core::drive::{Entry, Tree};
+    use simple_vault_core::drive::{Entry, ROOT, Tree};
     use simple_vault_core::vault::Vault;
     use simple_vault_shell::locked;
 
@@ -133,6 +138,8 @@ mod linux {
     /// How long the kernel may reuse a name or size before asking again.
     const TTL: Duration = Duration::from_secs(1);
     const ENOTCONN: i32 = 107;
+    /// How long a save waits for a vault that is in use.
+    const PATIENCE: Duration = Duration::from_secs(1);
     /// The largest file that can be written, as it is held in memory; twice this for all at once.
     const MAX_WRITTEN: usize = if cfg!(test) { 1 << 20 } else { 256 << 20 };
 
@@ -182,7 +189,7 @@ mod linux {
     // ponytail: one lock for all reads; per-file locks if several programs read large files at once
     struct Fs {
         shared: Shared,
-        access: Option<Access>,
+        access: Option<Arc<Access>>,
         /// Handles open for writing; outlives the contents, so a lock can be told apart on close.
         writing: Mutex<HashSet<u64>>,
         next: AtomicU64,
@@ -192,6 +199,7 @@ mod linux {
 
     pub struct Drive {
         shared: Shared,
+        access: Option<Arc<Access>>,
         session: BackgroundSession,
         pub path: PathBuf,
     }
@@ -227,8 +235,19 @@ mod linux {
     }
 
     impl Drive {
-        pub fn unsaved(&self) -> bool {
-            locked(&self.shared).as_ref().is_some_and(|c| c.spools.values().any(|s| !s.gone && (s.dirty || s.writers > 0)))
+        pub fn unsaved(&self) -> Vec<String> {
+            let mut shared = locked(&self.shared);
+            let (Some(c), Some(access)) = (shared.as_mut(), self.access.as_deref()) else { return Vec::new() };
+            let stranded: Vec<u64> = c.spools.iter().filter(|(_, s)| s.writers == 0).map(|(n, _)| *n).collect();
+            for number in stranded {
+                // One wait for a busy vault at most: this holds the drive.
+                if commit(access, c, number).is_err() {
+                    break;
+                }
+                c.spools.remove(&number);
+            }
+            let waiting = c.spools.iter().filter(|(_, s)| !s.gone && (s.dirty || s.writers > 0));
+            waiting.map(|(n, _)| c.tree.name(*n).unwrap_or("a file").to_string()).collect()
         }
 
         pub fn mount(tree: Tree, root: &Path, name: &str, access: Option<Access>) -> io::Result<Drive> {
@@ -237,9 +256,10 @@ mod linux {
             let shared: Shared =
                 Arc::new(Mutex::new(Some(Contents { tree, open: HashMap::new(), spools: HashMap::new(), cached: HashSet::new() })));
             let writable = access.is_some();
+            let access = access.map(Arc::new);
             let filesystem = Fs {
                 shared: shared.clone(),
-                access,
+                access: access.clone(),
                 writing: Mutex::default(),
                 next: AtomicU64::new(1),
                 uid: owner.uid(),
@@ -259,12 +279,12 @@ mod linux {
             let session = fuser::spawn_mount(filesystem, &path, &config).inspect_err(|_| {
                 let _ = fs::remove_dir(&path);
             })?;
-            Ok(Drive { shared, session, path })
+            Ok(Drive { shared, access, session, path })
         }
 
         /// Forgets the contents, then detaches. Programs with a file open get errors.
         pub fn eject(self) {
-            let Drive { shared, session, path } = self;
+            let Drive { shared, session, path, .. } = self;
             let cached = locked(&shared).take().map(|c| c.cached).unwrap_or_default();
             let kernel = session.notifier();
             let (done, wait) = mpsc::channel();
@@ -282,6 +302,36 @@ mod linux {
             });
             let _ = wait.recv_timeout(Duration::from_secs(1));
         }
+    }
+
+    /// One change to the vault, waiting a moment if something else is using it. Never long: this
+    /// holds the drive, which sleep and screen lock close before anything else.
+    fn change<T>(access: &Access, f: impl FnOnce(&mut Vault) -> simple_vault_core::Result<T>) -> Result<T, Errno> {
+        let (mut f, mut out) = (Some(f), None);
+        let mut run = |vault: &mut Vault| {
+            if let Some(f) = f.take() {
+                out = Some(f(vault)?);
+            }
+            Ok(())
+        };
+        let give_up = Instant::now() + PATIENCE;
+        loop {
+            match (access.change)(&mut run) {
+                Ok(()) => return out.ok_or(Errno::EIO),
+                Err(e) if e.code == "busy" && Instant::now() < give_up => std::thread::sleep(Duration::from_millis(5)),
+                Err(e) if e.code == "busy" => return Err(Errno::EBUSY),
+                Err(_) => return Err(Errno::EIO),
+            }
+        }
+    }
+
+    /// Stores a written file as its newest version.
+    fn commit(access: &Access, c: &mut Contents, number: u64) -> Result<(), Errno> {
+        let Contents { tree, spools, .. } = c;
+        let Some(spool) = spools.get_mut(&number).filter(|s| s.dirty && !s.gone) else { return Ok(()) };
+        change(access, |vault| tree.save(vault, number, &spool.data))?;
+        spool.dirty = false;
+        Ok(())
     }
 
     impl Fs {
@@ -314,27 +364,12 @@ mod linux {
             f(locked(&self.shared).as_mut().ok_or(Errno::EIO)?)
         }
 
-        /// One change to the vault.
         fn change<T>(&self, f: impl FnOnce(&mut Vault) -> simple_vault_core::Result<T>) -> Result<T, Errno> {
-            let access = self.access.as_ref().ok_or(Errno::EROFS)?;
-            let (mut f, mut out) = (Some(f), None);
-            access(&mut |vault| {
-                if let Some(f) = f.take() {
-                    out = Some(f(vault)?);
-                }
-                Ok(())
-            })
-            .map_err(|e| if e.code == "busy" { Errno::EBUSY } else { Errno::EIO })?;
-            out.ok_or(Errno::EIO)
+            change(self.access.as_deref().ok_or(Errno::EROFS)?, f)
         }
 
-        /// Stores a written file as its newest version.
         fn commit(&self, c: &mut Contents, number: u64) -> Result<(), Errno> {
-            let Contents { tree, spools, .. } = c;
-            let Some(spool) = spools.get_mut(&number).filter(|s| s.dirty && !s.gone) else { return Ok(()) };
-            self.change(|vault| tree.save(vault, number, &spool.data))?;
-            spool.dirty = false;
-            Ok(())
+            self.access.as_deref().map_or(Ok(()), |access| commit(access, c, number))
         }
 
         /// The spool for a file, filled with its current contents.
@@ -346,6 +381,9 @@ mod linux {
                 let size = c.tree.get(number).ok_or(Errno::ENOENT)?.size;
                 if size > MAX_WRITTEN as u64 {
                     return Err(Errno::EFBIG);
+                }
+                if c.spools.values().map(|s| s.data.len() as u64).sum::<u64>() + size > 2 * MAX_WRITTEN as u64 {
+                    return Err(Errno::ENOSPC);
                 }
                 let mut spool = Spool { data: Zeroizing::new(Vec::with_capacity(size as usize)), ..Default::default() };
                 c.tree.open(number).map_err(|_| Errno::EIO)?.read_to_end(&mut spool.data).map_err(|_| Errno::EIO)?;
@@ -382,6 +420,15 @@ mod linux {
                 }
                 if c.tree.name_taken(parent, name, None) {
                     return Err(Errno::EEXIST);
+                }
+                // The vault trims folder names, so the folder would not be where it was asked for.
+                if folder && name != name.trim() {
+                    return Err(Errno::EINVAL);
+                }
+                // A file manager's own trash would keep deleted files inside the vault. Refused,
+                // it deletes instead, which here means the vault's Trash.
+                if folder && parent == ROOT && (name == ".Trash" || name.starts_with(".Trash-")) {
+                    return Err(Errno::EACCES);
                 }
                 let tree = &mut c.tree;
                 let number = self.change(|vault| tree.create(vault, parent, name, folder))?;
@@ -625,9 +672,14 @@ mod linux {
                 let Some(handle) = c.open.remove(&fh.0).filter(|h| h.writing) else { return Ok(()) };
                 let Some(spool) = c.spools.get_mut(&handle.number) else { return Ok(()) };
                 spool.writers = spool.writers.saturating_sub(1);
-                // A file that could not be stored stays, so closing the drive warns about it.
-                if spool.writers == 0 && self.commit(c, handle.number).is_ok() {
-                    c.spools.remove(&handle.number);
+                if spool.writers == 0 {
+                    // A file that could not be stored stays, so closing the drive warns about it
+                    // and tries again.
+                    match (self.commit(c, handle.number), &self.access) {
+                        (Ok(()), _) => drop(c.spools.remove(&handle.number)),
+                        (Err(_), Some(access)) => (access.lost)(c.tree.name(handle.number).unwrap_or("a file")),
+                        (Err(_), None) => {}
+                    }
                 }
                 Ok(())
             });
@@ -762,7 +814,8 @@ mod tests {
         let (vault, _) = Vault::create(&tmp.path().join("v"), b"password", &options, "aaaaaaaa").unwrap();
         let vault = Arc::new(Mutex::new(vault));
         let shared = vault.clone();
-        let access: Access = Box::new(move |change| Ok(change(&mut locked(&shared))?));
+        let access =
+            Access { change: Box::new(move |change| Ok(change(&mut locked(&shared))?)), lost: Box::new(|name| panic!("lost {name}")) };
         let drives = Drives::default();
         let path = drives.open("v", &tmp.path().join("drives"), "Test", Some(access), || Ok(Tree::snapshot(&locked(&vault)))).unwrap();
 
@@ -801,11 +854,89 @@ mod tests {
         // A lock while a program is part way through writing: nothing partial is stored.
         let mut half = fs::OpenOptions::new().write(true).truncate(true).open(path.join("kept.txt")).unwrap();
         half.write_all(b"half").unwrap();
-        assert!(drives.unsaved("v"));
+        assert_eq!(drives.unsaved("v"), ["kept.txt"]);
         drives.close(None);
         assert!(half.write_all(b" the rest").is_err());
         drop(half);
         assert_eq!(stored("kept.txt"), expect("third", 4));
         assert!(locked(&vault).check(&mut |_| true).unwrap().is_healthy());
+    }
+
+    #[test]
+    fn waits_for_a_busy_vault_reports_what_it_cannot_store_and_limits_memory() {
+        use std::io::Write;
+        use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        if !available() {
+            eprintln!("skipped: no FUSE on this computer");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+        let (vault, _) = Vault::create(&tmp.path().join("v"), b"password", &options, "aaaaaaaa").unwrap();
+        let vault = Arc::new(Mutex::new(vault));
+        // How many more times to answer "busy".
+        let busy = Arc::new(AtomicU32::new(0));
+        let lost: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (shared, refuse, report) = (vault.clone(), busy.clone(), lost.clone());
+        let access = Access {
+            change: Box::new(move |change| {
+                // The drive makes one call at a time, so this cannot go below zero.
+                if refuse.load(Ordering::SeqCst) > 0 {
+                    refuse.fetch_sub(1, Ordering::SeqCst);
+                    return Err(CmdError::new("busy", "busy"));
+                }
+                Ok(change(&mut locked(&shared))?)
+            }),
+            lost: Box::new(move |name| locked(&report).push(name.to_string())),
+        };
+        let drives = Drives::default();
+        let path = drives.open("v", &tmp.path().join("drives"), "Test", Some(access), || Ok(Tree::snapshot(&locked(&vault)))).unwrap();
+
+        busy.store(20, Ordering::SeqCst);
+        // The kernel lets go of a file a moment after the program has closed it.
+        let settled = || {
+            (0..100).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                drives.unsaved("v").is_empty()
+            })
+        };
+        fs::write(path.join("a"), "kept despite a busy moment").unwrap();
+        assert!(settled() && locked(&lost).is_empty());
+
+        // Busy for longer than the drive will wait.
+        let mut file = fs::File::create(path.join("b")).unwrap();
+        file.write_all(b"stuck").unwrap();
+        busy.store(u32::MAX, Ordering::SeqCst);
+        drop(file);
+        for _ in 0..100 {
+            if !locked(&lost).is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(*locked(&lost), ["b"]);
+        assert_eq!(drives.unsaved("v"), ["b"]);
+        // Once the vault is free, asking again stores it.
+        busy.store(0, Ordering::SeqCst);
+        assert!(drives.unsaved("v").is_empty());
+        let v = locked(&vault);
+        let node = v.catalog.nodes.values().find(|n| n.name == "b").unwrap();
+        assert_eq!(node.current().unwrap().size, 5);
+        drop(v);
+
+        // A file manager's trash folder is refused, as is a name the vault would change.
+        assert!(fs::create_dir(path.join(".Trash-1000")).is_err());
+        assert!(fs::create_dir(path.join(" padded")).is_err());
+
+        // The limit on all files together holds for opening them, not only for writing.
+        for name in ["one", "two", "three"] {
+            fs::write(path.join(name), vec![1u8; 900 << 10]).unwrap();
+        }
+        let open = |name: &str| fs::OpenOptions::new().read(true).write(true).open(path.join(name));
+        let (_one, _two) = (open("one").unwrap(), open("two").unwrap());
+        assert!(open("three").is_err());
+        drives.close(None);
     }
 }

@@ -24,7 +24,9 @@ python3 -B e2e/hostcheck.py "$target/debug/simple-vault"
 Xvfb -displayfd 3 -screen 0 1400x1000x24 -nolisten tcp 3> "$fix/display" 2>/dev/null &
 xvfb=$!
 driver=
-trap '[ -z "$driver" ] || kill -TERM "-$driver" || true; kill "$xvfb" || true' EXIT
+# The last line unmounts drives a failed run left behind.
+trap '[ -z "$driver" ] || kill -TERM "-$driver" || true; kill "$xvfb" || true
+  awk -v t="$fix/home/" "index(\$2, t) == 1 && \$3 == \"fuse\" { print \$2 }" /proc/self/mounts | while read -r m; do fusermount3 -u -z -- "$m" || true; done' EXIT
 while [ ! -s "$fix/display" ]; do sleep 0.2; done
 env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u GNOME_KEYRING_CONTROL DISPLAY=":$(cat "$fix/display")" HOME="$fix/home" \
   SIMPLE_VAULT_HOME="$fix/home/sv" SIMPLE_VAULT_E2E_PICK="$fix/pick" GDK_BACKEND=x11 XDG_RUNTIME_DIR="$fix/run" \
