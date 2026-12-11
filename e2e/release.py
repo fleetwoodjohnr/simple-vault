@@ -1,14 +1,19 @@
 """Checks a real release AppImage: first run, a vault and a record, lock and unlock, with NEW_VERSION
 a self-update from the published release that keeps the data, and a native file dialog.
 
-Usage: release.py APPIMAGE SHOTS DISPLAY [NEW_VERSION]"""
-import hashlib, os, signal, subprocess, sys, time
+The update is checked in two runs, each with its own driver session (release-smoke.sh), as the
+old session cannot follow an app that replaces itself.
+
+Usage: release.py APPIMAGE SHOTS DISPLAY [NEW_VERSION]     up to and including the install
+       release.py APPIMAGE SHOTS DISPLAY NEW_VERSION after  reopens the updated app"""
+import hashlib, os, subprocess, sys, time
 
 import xkeys
 from wd import Session
 
 app, shots, display = sys.argv[1:4]
 new = sys.argv[4] if len(sys.argv) > 4 else None
+after = sys.argv[5:] == ["after"]
 PASSWORD = "released and still here 2026"
 
 
@@ -46,69 +51,63 @@ def running():
     return found
 
 
-s = Session(app, shots)
-s.wait(says("Welcome to Simple Vault"), 120)
-s.click(button("Create a vault"))
-s.type_into(field("Name"), "Released")
-s.type_into(field("Master password"), PASSWORD)
-s.type_into(field("Confirm master password"), PASSWORD)
-s.click("//button[@role='radio'][normalize-space(.)='Performance']")
-s.click(button("Create vault"))
-code = s.text("//*[@data-testid='recovery-code']")
-s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
-s.click(button("I have stored it"))
-s.click(button("Skip setup"))
-s.click("//button[@aria-label='All Items']")
-s.click(button("New"))
-s.type_into(field("Title"), "Survives updates")
-s.click(button("Save"))
-s.wait(says("Survives updates"))
-screen("release-record")
-print("  vault and record", flush=True)
+def first_run():
+    global s
+    s = Session(app, shots)
+    s.wait(says("Welcome to Simple Vault"), 120)
+    s.click(button("Create a vault"))
+    s.type_into(field("Name"), "Released")
+    s.type_into(field("Master password"), PASSWORD)
+    s.type_into(field("Confirm master password"), PASSWORD)
+    s.click("//button[@role='radio'][normalize-space(.)='Performance']")
+    s.click(button("Create vault"))
+    code = s.text("//*[@data-testid='recovery-code']")
+    s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
+    s.click(button("I have stored it"))
+    s.click(button("Skip setup"))
+    s.click("//button[@aria-label='All Items']")
+    s.click(button("New"))
+    s.type_into(field("Title"), "Survives updates")
+    s.click(button("Save"))
+    s.wait(says("Survives updates"))
+    screen("release-record")
+    print("  vault and record", flush=True)
 
-s.click("//button[@aria-label='Lock all vaults']")
-s.click("//button[@aria-label='All Items']")
-s.type_into(field("Master password"), PASSWORD)
-s.click(button("Unlock"))
-s.wait(says("Survives updates"), 120)
-print("  lock and unlock", flush=True)
+    s.click("//button[@aria-label='Lock all vaults']")
+    s.click("//button[@aria-label='All Items']")
+    s.type_into(field("Master password"), PASSWORD)
+    s.click(button("Unlock"))
+    s.wait(says("Survives updates"), 120)
+    print("  lock and unlock", flush=True)
 
-if new:
-    before = sha(app)
-    s.click("//button[@aria-label='Settings']")
-    s.click(button("Check now"))
-    s.wait(says(f"Version {new} is available"), 90)
-    screen("release-available")
-    old = running()
-    assert old, "cannot see the running app"
-    s.click(button("Install…"))
-    s.click("//*[@role='dialog']//button[normalize-space(.)='Install']")
-    for _ in range(600):
-        time.sleep(1)
-        try:
-            if sha(app) != before:
+    if new:
+        before = sha(app)
+        s.click("//button[@aria-label='Settings']")
+        s.click(button("Check now"))
+        s.wait(says(f"Version {new} is available"), 90)
+        screen("release-available")
+        old = running()
+        assert old, "cannot see the running app"
+        s.click(button("Install…"))
+        s.click("//*[@role='dialog']//button[normalize-space(.)='Install']")
+        for _ in range(600):
+            time.sleep(1)
+            try:
+                if sha(app) != before:
+                    break
+            except FileNotFoundError:
+                pass  # being replaced
+        assert sha(app) != before, "the update was not installed"
+        for _ in range(60):
+            time.sleep(1)
+            if running() - old:
                 break
-        except FileNotFoundError:
-            pass  # being replaced
-    assert sha(app) != before, "the update was not installed"
-    for _ in range(60):
-        time.sleep(1)
-        if running() - old:
-            break
-    assert running() - old, "the app did not restart itself"
-    print("  installed, and the app restarted itself", flush=True)
-    time.sleep(5)
-    # Only one copy runs at a time: close the restarted one so the driver can start its own.
-    for pid in running():
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-    time.sleep(3)
-    try:
-        s.close()
-    except Exception:
-        pass  # the old process is gone
+        assert running() - old, "the app did not restart itself"
+        print("  installed, and the app restarted itself", flush=True)
+        sys.exit(0)  # the driver session, and the restarted app in it, are shut down by the caller
+
+
+if after:
     s = Session(app, shots)
     s.type_into(field("Master password"), PASSWORD)
     s.click(button("Unlock"))
@@ -118,6 +117,8 @@ if new:
     s.wait(says(f"This is version {new}"))
     screen("release-updated")
     print(f"  updated itself to {new}; the vault and record are intact", flush=True)
+else:
+    first_run()
 
 # The system file chooser must work in the hardened release build. Last, because it stays open:
 # without a window manager a keypress cannot be aimed at it.
