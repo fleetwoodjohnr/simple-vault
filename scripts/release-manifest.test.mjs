@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -18,7 +19,9 @@ test('signed installers make a feed and release information; a changed one is re
   const dir = await mkdtemp(path.join(tmpdir(), 'sv-manifest-'))
   const keys = await mkdtemp(path.join(tmpdir(), 'sv-keys-'))
   try {
-    const tauri = (...args) => execFileSync('npx', ['tauri', 'signer', ...args], { stdio: 'pipe', shell: process.platform === 'win32' })
+    // Run the CLI with node directly: a Windows shell would drop the empty password argument.
+    const cli = createRequire(import.meta.url).resolve('@tauri-apps/cli/tauri.js')
+    const tauri = (...args) => execFileSync(process.execPath, [cli, 'signer', ...args], { stdio: 'pipe' })
     tauri('generate', '--ci', '-p', '', '-w', path.join(keys, 't.key'))
     const name = 'Simple-Vault_0.2.0_linux-x86_64.AppImage'
     await writeFile(path.join(dir, name), 'app')

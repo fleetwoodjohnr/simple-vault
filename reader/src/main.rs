@@ -1,6 +1,9 @@
 // Prevents an extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Only release builds harden the process.
+#[cfg(debug_assertions)]
+use simple_vault_platform as _;
 use simple_vault_shell::ops::Ops;
 use simple_vault_shell::packages::Packages;
 use simple_vault_shell::picks::{Picks, from_args};

@@ -17,7 +17,7 @@ another copy of anything you cannot afford to lose.
 | Packages | Password-protected `.svpack` / `.svfile`, opened by Simple Vault or the free **Simple Vault Reader** |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
-| Updates | Signed releases; AppImage, Windows and macOS installs update themselves, packages notify |
+| Updates | Signed releases. The AppImage updates itself (rehearsed on Linux); Windows and macOS installs are built to, **untested**; system packages only notify |
 
 **Not there yet:** import from other password managers, password health and breach checks,
 browser extensions, command-line tool, virtual drives, built-in sync, biometrics and security
@@ -33,9 +33,11 @@ Download from [Releases](https://github.com/fleetwoodjohnr/simple-vault/releases
 | Windows (x86_64, ARM64) | `-setup.exe`, `.msi` (x86_64), portable `.zip` |
 | macOS (Intel and Apple silicon) | `.dmg` |
 
-Only Linux on x86_64 is tested by hand and end to end. Windows and macOS builds are compiled and
-unit-tested by CI and have **never been run by a person**. There are no code-signing
-certificates: Windows and macOS will warn that the publisher is unknown.
+Automated end-to-end tests run on Linux x86_64 only: Fedora (development) and Ubuntu 22.04 (CI).
+No other distribution has been tried. The Arch package and Flatpak bundle are best-effort and
+untested. Windows and macOS builds are compiled and unit-tested by CI and have **never been run
+by a person**. There are no code-signing certificates: Windows and macOS will warn that the
+publisher is unknown.
 
 ### Verify a download
 

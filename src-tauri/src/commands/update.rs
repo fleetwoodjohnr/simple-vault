@@ -41,8 +41,16 @@ pub struct Status {
     blocked: Option<String>,
 }
 
-/// The update rehearsal builds with its own server and throwaway key. Release builds are checked
-/// to have neither (see release.yml).
+/// The update rehearsal builds with its own server and throwaway key. A release build with any of
+/// those overrides set does not compile.
+#[cfg(not(debug_assertions))]
+const _: () = assert!(
+    option_env!("SIMPLE_VAULT_UPDATE_BASE").is_none()
+        && option_env!("SIMPLE_VAULT_UPDATE_KEY").is_none()
+        && option_env!("SIMPLE_VAULT_REHEARSAL_VERSION").is_none(),
+    "update rehearsal overrides must not be set in a release build"
+);
+
 fn base(channel: &str) -> String {
     match option_env!("SIMPLE_VAULT_UPDATE_BASE") {
         Some(base) => base.to_string(),

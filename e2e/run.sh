@@ -2,6 +2,8 @@
 # Drives the real apps through tauri-driver in a virtual X display, with a throwaway home and a
 # private D-Bus session, so your own data and keychain are never touched.
 #   e2e/run.sh
+#   E2E_X11_SHOTS=1 e2e/run.sh    screenshots of the X screen (ImageMagick); WebDriver screenshots
+#                                 can hang on Ubuntu 22.04
 # Needs: tauri-driver (cargo install tauri-driver), WebKitWebDriver, Xvfb, dbus-run-session, python3, `npm ci`.
 set -eu
 cd "$(dirname "$0")/.."
@@ -24,7 +26,8 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$fix/display
 driver=$!
 sleep 3
 status=0
-python3 e2e/smoke.py "$target/debug/simple-vault" "$target/debug/simple-vault-reader" "$fix/shots" "$fix/work" "$fix/pick" || status=$?
+x11=; [ -z "${E2E_X11_SHOTS:-}" ] || x11=":$(cat "$fix/display")"
+E2E_X11_SHOTS=$x11 python3 e2e/smoke.py "$target/debug/simple-vault" "$target/debug/simple-vault-reader" "$fix/shots" "$fix/work" "$fix/pick" || status=$?
 if [ "$status" -ne 0 ]; then
   echo "--- last lines of $fix/driver.log ---"
   grep -v MESA "$fix/driver.log" | tail -n 40 || true
