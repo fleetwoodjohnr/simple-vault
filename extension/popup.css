@@ -10,7 +10,7 @@ li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 li small { display: block; color: GrayText; }
 #actions { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 button, select { font: inherit; padding: 5px 10px; border-radius: 6px; }
-button { border: 1px solid #64748b; background: transparent; color: inherit; cursor: pointer; }
-button.primary { background: #334155; color: white; }
+button { border: 1px solid #0b8159; background: transparent; color: inherit; cursor: pointer; }
+button.primary { background: #0b8159; color: white; }
 code { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .code { font-size: 22px; letter-spacing: 0.2em; }

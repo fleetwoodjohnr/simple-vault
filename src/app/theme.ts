@@ -1,3 +1,4 @@
+import { ACCENTS } from './accents'
 import { set } from './store'
 
 /** Kept in localStorage (not in a vault) so it applies before the first paint and on the lock screen. */
@@ -21,8 +22,21 @@ export function applyTheme(pref: ThemePref) {
 }
 
 export function startTheme() {
+  applyAccent(storedAccent())
   applyTheme(storedTheme())
   matchMedia(DARK).addEventListener('change', () => current === 'system' && applyTheme('system'))
+}
+
+const ACCENT_KEY = 'simple-vault-accent'
+
+export const storedAccent = () => ACCENTS.find((a) => a.id === localStorage.getItem(ACCENT_KEY))?.id ?? ACCENTS[0].id
+
+/** public/theme-boot.js does the same before the first paint. */
+export function applyAccent(id: string) {
+  const a = ACCENTS.find((x) => x.id === id) ?? ACCENTS[0]
+  localStorage.setItem(ACCENT_KEY, a.id)
+  document.documentElement.style.setProperty('--accent', a.color)
+  set({ accent: a.id })
 }
 
 /** Interface scaling, 80%–150%. */

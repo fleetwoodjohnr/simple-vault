@@ -104,6 +104,44 @@ pub async fn item_copy(app: AppHandle, id: String, item: Uuid, field: usize, aut
     .await
 }
 
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Main {
+    Password,
+    Username,
+}
+
+/// Copies a record's account password or username without showing it (the list's Ctrl+C).
+#[tauri::command]
+pub async fn item_copy_main(app: AppHandle, id: String, item: Uuid, which: Main, auth: Option<Reauth>) -> CmdResult<u32> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        state.touch(&id);
+        let text = state.with(&id, |v| {
+            let record = items::get(v, &item)?;
+            let text = match which {
+                Main::Password => {
+                    let p = record.password().ok_or_else(|| CmdError::invalid("This record has no password"))?;
+                    Zeroizing::new(p.to_string())
+                }
+                Main::Username => {
+                    let u = record.username();
+                    if u.is_empty() {
+                        return Err(CmdError::invalid("This record has no username"));
+                    }
+                    Zeroizing::new(u.to_string())
+                }
+            };
+            if matches!(which, Main::Password) {
+                gate(&app, v, auth.as_ref())?;
+            }
+            Ok(text)
+        })?;
+        copy(&app, text)
+    })
+    .await
+}
+
 /// Copies text the window already holds (a generated password, a recovery key).
 #[tauri::command]
 pub fn copy_text(app: AppHandle, text: String) -> CmdResult<u32> {

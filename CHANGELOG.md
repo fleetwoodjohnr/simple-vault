@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Ctrl+C on a selected record copies its password and Ctrl+Shift+C its username; the arrow keys
+  move through the list.
+- A new login starts with a generated password (Settings can turn this off), and Ctrl+Enter saves.
+- The list shows the website, tags, modified date and copy buttons.
+- A colour button in the sidebar and in Settings changes the highlight colour (eight choices,
+  each checked for readable text in light and dark).
+- New icon in the style of the other Simple Suite apps, in emerald; the default highlight is
+  emerald instead of slate.
+
 ## 1.0.0
 
 - First stable release.

@@ -1,7 +1,7 @@
-The first stable release of Simple Vault: a password manager and encrypted file vault that
+Simple Vault 1.1: a password manager and encrypted file vault that
 works entirely on your computer. No account, no cloud service, no telemetry.
 
-**Which file?** Take the one that starts `Simple-Vault_1.0.0_` for your system: `.AppImage`,
+**Which file?** Take the one that starts `Simple-Vault_1.1.0_` for your system: `.AppImage`,
 `.deb` or `.rpm` on Linux, `-setup.exe` or `.msi` on Windows, `.dmg` on macOS. Files starting
 `Simple-Vault-Reader_` are the separate, smaller viewer for opening packages, and they are listed
 first because of the alphabet.
@@ -17,9 +17,11 @@ vault.
 - On Linux, a vault's files as a drive, read-only or allowing saves.
 - Signed updates.
 
-Since 0.4.0: a new icon (a safe's combination dial) with steel-grey highlights, and a fix:
-two computers that had ended up with the same device ID (copied settings, a cloned disk) could
-overwrite each other's changes when synchronising.
+**New in 1.1:** select a record and press Ctrl+C to copy its password (Ctrl+Shift+C for the
+username), as in KeePassXC. A new login starts with a generated password, so adding one is a
+title, a username and Ctrl+Enter. The list shows the website, tags, date and copy buttons instead
+of blank space, and the arrow keys move through it. A colour button in the sidebar changes the
+highlight colour. The icon is redrawn to match the other Simple Suite apps, in emerald.
 
 **Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser
 extension (Linux, tried only in Chromium), and unlock with a security key or Windows Hello

@@ -61,6 +61,8 @@ export interface Ui {
   widgets?: { order: string[]; hidden: string[] }
   shortcuts?: Record<string, string>
   privacy?: boolean
+  /** Fill a new record's password with a generated one (default on). */
+  autofill?: boolean
 }
 
 export interface Summary {

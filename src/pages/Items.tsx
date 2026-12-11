@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowDownUp, ArrowLeftRight, Copy, ExternalLink, Eye, EyeOff, Grid3x3, KeyRound, List, Paperclip, Pencil, Plus, QrCode, Star, Tags, Trash2, Undo2, X,
+  ArrowDownUp, ArrowLeftRight, Copy, ExternalLink, Eye, EyeOff, Grid3x3, KeyRound, List, Paperclip, Pencil, Plus, QrCode, RefreshCw, Star, Tags, Trash2, Undo2, User, X,
 } from 'lucide-react'
 import { api } from '../lib/ipc'
 import { bytes, date, dateTime } from '../lib/format'
 import type { Auth, Code, Detail, FieldKind, ItemInput, ItemKind, Summary } from '../lib/types'
 import { Btn, CtxContent, CtxItem, CtxMenu, CtxSep, CtxTrigger, Field, IconBtn, Menu, MenuContent, MenuItem, MenuTrigger, Modal, cx, inputCls } from '../ui'
-import { GeneratorBody } from '../app/Dialogs'
+import { DEFAULTS, GeneratorBody } from '../app/Dialogs'
 import { PAGES, defaultKind, pageFilter } from '../app/pages'
 import { Empty, Page, PasswordInput, StrengthMeter } from '../app/shared'
 import { askText, choose, confirm, copied, get, mutate, run, runOp, set, setUi, toast, useApp, withAuth, type Page as PageId } from '../app/store'
@@ -19,6 +19,14 @@ const SORTS: Record<Sort, (a: Summary, b: Summary) => number> = {
   modified: (a, b) => b.modified - a.modified,
   created: (a, b) => b.created - a.created,
   kind: (a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title),
+}
+
+const host = (url: string) => {
+  try {
+    return new URL(url.includes('://') ? url : `https://${url}`).host
+  } catch {
+    return url
+  }
 }
 
 export const kindLabel = (k: ItemKind) => get().info?.kinds.find((x) => x.kind === k)?.label ?? k
@@ -37,6 +45,7 @@ export function Items({ page }: { page: PageId }) {
   const [editing, setEditing] = useState<{ detail: Detail | null; kind: ItemKind } | null>(null)
   const grid = info.ui?.view === 'grid'
   const trash = page === 'trash'
+  const wide = !grid && selected.length !== 1
 
   const inPage = useMemo(() => items.filter(pageFilter(page)), [items, page])
   const tags = useMemo(() => [...new Set(inPage.flatMap((i) => i.tags))].sort(), [inPage])
@@ -68,6 +77,35 @@ export function Items({ page }: { page: PageId }) {
       const b = shown.findIndex((i) => i.id === id)
       setSelected(shown.slice(Math.min(a, b), Math.max(a, b) + 1).map((i) => i.id))
     } else setSelected([id])
+  }
+
+  const copyMain = (id: string, which: 'password' | 'username') =>
+    run(async () => {
+      const seconds = await withAuth(`Copy ${which}`, (auth) => api.itemCopyMain(vault, id, which, auth))
+      if (seconds !== undefined) copied(seconds, `${which === 'password' ? 'Password' : 'Username'} copied`)
+    })
+  // Like KeePassXC: Ctrl+C on a selected record copies its password, Ctrl+Shift+C its username. Text
+  // that is selected, and any field, keep the ordinary copy.
+  useEffect(() => {
+    if (trash || editing) return
+    const on = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'c') return
+      if (selected.length !== 1 || getSelection()?.toString()) return
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [role=dialog], [role=menu], [contenteditable]')) return
+      e.preventDefault()
+      void copyMain(selected[0], e.shiftKey ? 'username' : 'password')
+    }
+    document.addEventListener('keydown', on)
+    return () => document.removeEventListener('keydown', on)
+  }, [selected, trash, editing, vault])
+  const arrow = (e: React.KeyboardEvent, id: string) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step || e.ctrlKey || e.metaKey || e.altKey) return
+    const next = shown[shown.findIndex((i) => i.id === id) + step]
+    e.preventDefault()
+    if (!next) return
+    setSelected([next.id])
+    ;(e.currentTarget.closest('ul')?.querySelector(`[data-id="${next.id}"]`) as HTMLElement | null)?.focus()
   }
 
   const remove = async (ids: string[]) => {
@@ -196,17 +234,23 @@ export function Items({ page }: { page: PageId }) {
             </Empty>
           ) : (
             <ul className={cx(grid && 'grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2')}>
-              {shown.map((i) => (
-                <li key={i.id}>
+              {shown.map((i, n) => (
+                <li key={i.id} className="group relative">
                   <CtxMenu>
                     <CtxTrigger asChild>
                       <button
                         onClick={(e) => click(i.id, e)}
                         onContextMenu={() => !selected.includes(i.id) && setSelected([i.id])}
-                        onKeyDown={(e) => e.key === 'Delete' && run(() => remove(selected.length ? selected : [i.id]))}
+                        data-id={i.id}
+                        tabIndex={selected.length ? (selected[0] === i.id ? 0 : -1) : n === 0 ? 0 : -1}
+                        onKeyDown={(e) => {
+                          arrow(e, i.id)
+                          if (e.key === 'Delete') void run(() => remove(selected.length ? selected : [i.id]))
+                        }}
                         aria-pressed={selected.includes(i.id)}
                         className={cx(
                           'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left',
+                          wide && 'pr-[76px]',
                           grid && 'flex-col !items-start border border-border bg-panel',
                           selected.includes(i.id) ? 'bg-accent-soft' : 'hover:bg-hover'
                         )}
@@ -221,8 +265,35 @@ export function Items({ page }: { page: PageId }) {
                           </span>
                           <span className="block truncate text-[11.5px] text-text-3">{i.subtitle || kindLabel(i.kind)}</span>
                         </span>
+                        {wide && (
+                          <>
+                            <span className="hidden w-48 shrink-0 truncate text-[12px] text-text-3 md:block">{host(i.url)}</span>
+                            <span className="hidden w-40 shrink-0 gap-1 overflow-hidden lg:flex">
+                              {i.tags.slice(0, 2).map((t) => (
+                                <span key={t} className="truncate rounded bg-hover px-1.5 py-0.5 text-[11px] text-text-2">
+                                  {t}
+                                </span>
+                              ))}
+                            </span>
+                            <span className="hidden w-24 shrink-0 text-right text-[12px] text-text-3 sm:block">{date(i.modified)}</span>
+                          </>
+                        )}
                       </button>
                     </CtxTrigger>
+                    {wide && !trash && (
+                      <span className="absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100">
+                        {i.subtitle && (
+                          <IconBtn label={`Copy username of ${i.title}`} size="sm" onClick={() => copyMain(i.id, 'username')}>
+                            <User className="size-3.5" />
+                          </IconBtn>
+                        )}
+                        {i.password && (
+                          <IconBtn label={`Copy password of ${i.title}`} size="sm" onClick={() => copyMain(i.id, 'password')}>
+                            <KeyRound className="size-3.5" />
+                          </IconBtn>
+                        )}
+                      </span>
+                    )}
                     <CtxContent>{actions(selected.includes(i.id) ? selected : [i.id])}</CtxContent>
                   </CtxMenu>
                 </li>
@@ -541,8 +612,23 @@ function Editor({ detail, kind: initialKind, onClose }: { detail: Detail | null;
     setFields([...fromKind(k).map((f) => typed.find((t) => t.name === f.name) ?? f), ...typed.filter((t) => !fromKind(k).some((f) => f.name === t.name))])
   }
 
-  const save = async (e: React.FormEvent) => {
+  // A new record gets a generated password, so adding one is: title, username, Ctrl+Enter.
+  useEffect(() => {
+    if (detail || get().info?.ui?.autofill === false) return
+    if (!fields.some((f) => f.kind === 'secret' && /^password$/i.test(f.name) && f.value === '')) return
+    let live = true
+    void run(async () => {
+      const [g] = await api.passwordGenerate(DEFAULTS.password, 1)
+      if (live && g) setFields((fs) => fs.map((f) => (f.kind === 'secret' && /^password$/i.test(f.name) && f.value === '' ? { ...f, value: g.value } : f)))
+    })
+    return () => {
+      live = false
+    }
+  }, [kind])
+
+  const save = async (e: { preventDefault(): void }) => {
     e.preventDefault()
+    if (busy || !title.trim()) return
     setBusy(true)
     const input: ItemInput = {
       id: detail?.id ?? null,
@@ -570,7 +656,12 @@ function Editor({ detail, kind: initialKind, onClose }: { detail: Detail | null;
 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={detail ? `Edit ${detail.title}` : 'New record'} width={600}>
-      <form onSubmit={save} className="space-y-3 pb-2" autoComplete="off">
+      <form
+        onSubmit={save}
+        onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && void save(e)}
+        className="space-y-3 pb-2"
+        autoComplete="off"
+      >
         <div className="grid grid-cols-[1fr_180px] gap-2">
           <Field label="Title">
             <input aria-label="Title" className={inputCls} autoFocus={!detail} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -639,9 +730,22 @@ function Editor({ detail, kind: initialKind, onClose }: { detail: Detail | null;
                   {f.kind === 'secret' && /password|passphrase/i.test(f.name) && <StrengthMeter password={f.value} />}
                 </div>
                 {f.kind === 'secret' ? (
-                  <IconBtn label="Generator" onClick={() => setGenerating(generating === i ? null : i)}>
-                    <KeyRound className="size-4" />
-                  </IconBtn>
+                  <>
+                    <IconBtn
+                      label="Generate a new password"
+                      onClick={() =>
+                        run(async () => {
+                          const [g] = await api.passwordGenerate(DEFAULTS.password, 1)
+                          if (g) patch(i, { value: g.value })
+                        })
+                      }
+                    >
+                      <RefreshCw className="size-4" />
+                    </IconBtn>
+                    <IconBtn label="Generator options" onClick={() => setGenerating(generating === i ? null : i)}>
+                      <KeyRound className="size-4" />
+                    </IconBtn>
+                  </>
                 ) : (
                   <IconBtn
                     label="Read from a QR code image"

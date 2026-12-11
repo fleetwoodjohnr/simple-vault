@@ -21,7 +21,8 @@ const TOPICS = {
   records: {
     title: 'Passwords and records',
     text: [
-      'New makes a record. Choose its type, add your own fields, and mark sensitive ones as hidden. Replaced passwords are kept in the record history.',
+      'New makes a record (Ctrl+N). A new login starts with a generated password, so a title, a username and Ctrl+Enter are enough; Settings can turn this off. Choose its type, add your own fields, and mark sensitive ones as hidden. Replaced passwords are kept in the record history.',
+      'Select a record and press Ctrl+C to copy its password, or Ctrl+Shift+C for its username. The arrow keys move between records. The key and person buttons on a row do the same.',
       'Copying a secret clears the clipboard after the time set in Settings. A clipboard manager may still keep a copy.',
       'Authentication codes: paste the setup key or otpauth:// address into a one-time code field, or read it from a picture of the QR code.',
       'Deleted records go to Trash, where they can be restored until the trash is emptied.',

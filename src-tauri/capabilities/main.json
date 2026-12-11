@@ -54,6 +54,7 @@
     "allow-item-reveal",
     "allow-item-reveal-history",
     "allow-item-copy",
+    "allow-item-copy-main",
     "allow-copy-text",
     "allow-item-save",
     "allow-item-bulk",

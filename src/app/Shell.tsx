@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ChevronsUpDown, Lock, LockOpen, PanelLeft, Plus, Search } from 'lucide-react'
+import { ChevronsUpDown, Lock, LockOpen, Palette, PanelLeft, Plus, Search } from 'lucide-react'
 import { api } from '../lib/ipc'
+import { ACCENTS } from './accents'
+import { applyAccent } from './theme'
 import { IconBtn, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Tip, cx } from '../ui'
 import { Dashboard } from '../pages/Dashboard'
 import { Encrypt } from '../pages/Encrypt'
@@ -43,6 +45,7 @@ export function Shell() {
   const info = useApp((s) => s.info)!
   const vaultId = useApp((s) => s.vault)
   const page = useApp((s) => s.page)
+  const accent = useApp((s) => s.accent)
   const pkg = useApp((s) => s.pkg)
   const update = useApp((s) => !!s.update?.version)
   const vault = currentVault()
@@ -113,6 +116,21 @@ export function Shell() {
           <IconBtn label="Lock all vaults" shortcut="Mod-l" onClick={() => runCommand('lock')}>
             <Lock className="size-4" />
           </IconBtn>
+          <Menu>
+            <MenuTrigger asChild>
+              <IconBtn label="Colour">
+                <Palette className="size-4" />
+              </IconBtn>
+            </MenuTrigger>
+            <MenuContent>
+              {ACCENTS.map((a) => (
+                <MenuItem key={a.id} icon={<span className="size-3.5 rounded-full" style={{ background: a.color }} />} onSelect={() => applyAccent(a.id)}>
+                  {a.label}
+                  {accent === a.id ? ' ✓' : ''}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
           <IconBtn label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} shortcut="Mod-b" onClick={() => runCommand('sidebar')}>
             <PanelLeft className="size-4" />
           </IconBtn>

@@ -54,6 +54,7 @@ const COMMANDS: &[&str] = &[
     "item_reveal",
     "item_reveal_history",
     "item_copy",
+    "item_copy_main",
     "copy_text",
     "item_save",
     "item_bulk",

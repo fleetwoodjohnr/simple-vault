@@ -9,11 +9,13 @@ import { allCommands, eventToShortcut, formatShortcut, shortcutFor, accelerator,
 import { PAGES } from '../app/pages'
 import { Card, Page, Row } from '../app/shared'
 import { askAuth, checkForUpdates, installUpdate, mutate, run, setUi, toast, useApp } from '../app/store'
-import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
+import { ACCENTS } from '../app/accents'
+import { applyAccent, applyTheme, storedTheme, type ThemePref } from '../app/theme'
 
 export function SettingsPage() {
   const info = useApp((s) => s.info)!
   const update = useApp((s) => s.update)
+  const accent = useApp((s) => s.accent)
   const [theme, setTheme] = useState(storedTheme())
   const [recording, setRecording] = useState<string | null>(null)
   const [integrated, setIntegrated] = useState<boolean | null>(null)
@@ -48,6 +50,22 @@ export function SettingsPage() {
                 applyTheme(t)
               }}
             />
+          </Row>
+          <Row title="Colour">
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
+              {ACCENTS.map((a) => (
+                <button
+                  key={a.id}
+                  role="radio"
+                  aria-checked={accent === a.id}
+                  aria-label={a.label}
+                  title={a.label}
+                  onClick={() => applyAccent(a.id)}
+                  className={cx('size-6 rounded-full border-2', accent === a.id ? 'border-text' : 'border-transparent')}
+                  style={{ background: a.color }}
+                />
+              ))}
+            </div>
           </Row>
           <div className="py-2.5">
             <Slider label="Size %" value={Math.round((info.ui?.scale ?? 1) * 100)} min={80} max={150} onChange={(n) => setUi({ scale: n / 100 })} />
@@ -90,6 +108,9 @@ export function SettingsPage() {
             'Keep the window out of screenshots',
             info.platform === 'linux' ? 'Linux offers applications no way to do this, so it has no effect here.' : 'Uses the system’s window protection. It cannot stop a camera or all capture tools.'
           )}
+          <Row title="Fill new passwords" hint="A new login starts with a generated password, so adding one takes a title, a username and Ctrl+Enter.">
+            <Switch label="Fill new passwords" checked={info.ui?.autofill !== false} onChange={(autofill) => setUi({ autofill })} />
+          </Row>
           <Row title="Privacy mode" hint="Blur the window whenever it is not in front.">
             <Switch label="Privacy mode" checked={!!info.ui?.privacy} onChange={(privacy) => setUi({ privacy })} />
           </Row>

@@ -84,6 +84,8 @@ export const api = {
   itemRevealHistory: (id: string, item: string, index: number, auth: T.Auth | null) =>
     call<string>('item_reveal_history', { id, item, index, auth }),
   itemCopy: (id: string, item: string, field: number, auth: T.Auth | null) => call<number>('item_copy', { id, item, field, auth }),
+  itemCopyMain: (id: string, item: string, which: 'password' | 'username', auth: T.Auth | null) =>
+    call<number>('item_copy_main', { id, item, which, auth }),
   copyText: (text: string) => call<number>('copy_text', { text }),
   itemSave: (id: string, input: T.ItemInput) => call<string>('item_save', { id, input }),
   itemBulk: (id: string, ids: string[], edit: { favorite?: boolean; category?: string; add_tags?: string[]; remove_tags?: string[] }) =>

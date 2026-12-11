@@ -283,7 +283,7 @@ function Shortcuts() {
 }
 
 type Mode = Recipe['mode']
-const DEFAULTS: { [M in Mode]: Extract<Recipe, { mode: M }> } = {
+export const DEFAULTS: { [M in Mode]: Extract<Recipe, { mode: M }> } = {
   password: { mode: 'password', length: 20, lower: true, upper: true, digits: true, symbols: true, custom: '', exclude: '', avoid_ambiguous: true },
   pronounceable: { mode: 'pronounceable', length: 16 },
   passphrase: { mode: 'passphrase', words: 6, separator: '-', capitalize: false, number: false },

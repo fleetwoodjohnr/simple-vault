@@ -255,6 +255,7 @@ fn main() {
             commands::items::item_reveal,
             commands::items::item_reveal_history,
             commands::items::item_copy,
+            commands::items::item_copy_main,
             commands::items::copy_text,
             commands::items::item_save,
             commands::items::item_bulk,

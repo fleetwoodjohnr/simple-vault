@@ -128,18 +128,42 @@ s.click(labelled("Passwords", "button"))
 s.click(button("New"))
 s.type_into(field("Title"), "Example account")
 s.type_into(field("Username"), "alice@example.com")
-s.click(labelled("Generator"))
+# A new login starts with a generated password; one click makes another.
+first = s.js("return document.querySelector(\"input[aria-label='Password']\").value")
+assert len(first) == 20, first
+s.click(labelled("Generate a new password"))
+time.sleep(0.5)
+assert s.js("return document.querySelector(\"input[aria-label='Password']\").value") != first
+s.click(labelled("Generator options"))
 s.shot("03-generator")
 s.click(button("Use"))
 step(4, "store and retrieve passwords")
 s.type_into(field("Website"), "https://example.com")
-s.click(button("Save"))
+s.chord("\ue009", "\ue007")  # Ctrl+Enter saves
+s.wait("//dt[normalize-space(.)='Password']")
+# Ctrl+C on the selected record copies its password, Ctrl+Shift+C its username.
+s.chord("\ue009", "c")
+s.wait(says("Password copied"))
+s.chord("\ue009", "\ue008", "c")
+s.wait(says("Username copied"))
 s.click(labelled("Show Password"))
 secret = s.text("//dt[normalize-space(.)='Password']/following-sibling::dd")
 assert len(secret) == 20 and "•" not in secret, secret
 s.shot("04-record")
 s.click(labelled("Copy Password"))
 s.wait(says("Password copied"))
+# The colour button changes the highlight colour and remembers it.
+s.click(labelled("Colour", "button"))
+s.click("//*[@role='menuitem'][contains(normalize-space(.), 'Rose')]")
+assert s.js("return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == "#d52954"
+assert s.js("return localStorage.getItem('simple-vault-accent')") == "rose"
+s.shot("04b-rose")
+s.click(labelled("Colour", "button"))
+s.click("//*[@role='menuitem'][contains(normalize-space(.), 'Emerald')]")
+# With nothing selected the list uses its width: website, tags, date and copy buttons.
+s.click(labelled("Close record", "button"))
+s.wait(labelled("Copy password of Example account", "button"))
+s.shot("04c-list")
 
 step("4b", "import from another password manager, and export")
 csv = os.path.join(work, "lastpass.csv")

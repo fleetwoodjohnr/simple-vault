@@ -38,6 +38,7 @@ interface State {
   templates: Template[]
   overview: Overview | null
   dark: boolean
+  accent: string
   toasts: Toast[]
   progress: Progress | null
   ask: Ask | null
@@ -67,6 +68,7 @@ export const useApp = create<State>(() => ({
   templates: [],
   overview: null,
   dark: false,
+  accent: 'emerald',
   toasts: [],
   progress: null,
   update: null,
