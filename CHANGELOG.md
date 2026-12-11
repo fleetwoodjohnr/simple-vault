@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Experimental Windows Hello unlock, never yet run on a computer with Hello.
 - Open a vault’s files as a read-only drive (Linux).

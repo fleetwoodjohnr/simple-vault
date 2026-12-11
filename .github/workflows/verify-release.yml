@@ -9,7 +9,7 @@ on:
         description: Release to install, such as v0.1.0
         required: true
       update_to:
-        description: Newer published version it should update itself to, such as 0.1.1 (optional)
+        description: Newer published version it should update itself to, such as 0.3.0 (optional)
         required: false
 permissions:
   contents: read
