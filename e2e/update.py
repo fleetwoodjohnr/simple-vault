@@ -1,6 +1,6 @@
 """Drives scripts/update-rehearsal.sh: refusals first, then a real self-update.
 
-Usage: update.py TMP PORT REPO"""
+Usage: update.py TMP PORT REPO [after]"""
 import hashlib, json, os, shutil, subprocess, sys, time
 
 from wd import Session
@@ -65,6 +65,20 @@ def check(s, expect):
     time.sleep(8)  # let the message disappear before the next case
 
 
+# The second run, with a new driver: the old session cannot follow an app that replaces itself.
+if sys.argv[4:] == ["after"]:
+    s = Session(app, f"{tmp}/shots")
+    s.type_into(field("Master password"), PASSWORD)
+    s.click(button("Unlock"))
+    s.click("//button[@aria-label='All Items']", 120)
+    s.wait(says("Survives updates"))
+    s.click("//button[@aria-label='Settings']")
+    s.wait(says("This is version 0.1.1"))
+    s.shot("updated")
+    s.close()
+    print("update rehearsal passed")
+    sys.exit(0)
+
 old_hash = sha(app)
 s = Session(app, f"{tmp}/shots")
 s.click(button("Create a vault"))
@@ -76,6 +90,7 @@ s.click(button("Create vault"))
 code = s.text("//*[@data-testid='recovery-code']")
 s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
 s.click(button("I have stored it"))
+s.click(button("Skip setup"))
 s.click("//button[@aria-label='All Items']")
 s.click(button("New"))
 s.type_into(field("Title"), "Survives updates")
@@ -126,18 +141,3 @@ for _ in range(240):
 assert sha(app) == good_hash, "the update was not installed"
 print("  installed: the app file is now the signed 0.1.1", flush=True)
 time.sleep(3)
-try:
-    s.close()
-except Exception:
-    pass  # the old process is gone
-
-s = Session(app, f"{tmp}/shots")
-s.type_into(field("Master password"), PASSWORD)
-s.click(button("Unlock"))
-s.click("//button[@aria-label='All Items']", 120)
-s.wait(says("Survives updates"))
-s.click("//button[@aria-label='Settings']")
-s.wait(says("This is version 0.1.1"))
-s.shot("updated")
-s.close()
-print("update rehearsal passed")

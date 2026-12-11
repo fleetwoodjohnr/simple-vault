@@ -37,13 +37,23 @@ server=$!
 Xvfb -displayfd 3 -screen 0 1400x1000x24 -nolisten tcp 3> "$tmp/display" 2>/dev/null &
 xvfb=$!
 while [ ! -s "$tmp/display" ]; do sleep 0.2; done
-env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$tmp/display")" HOME="$tmp/home" \
-  SIMPLE_VAULT_HOME="$tmp/home/sv" SIMPLE_VAULT_E2E_PICK="$tmp/pick" GDK_BACKEND=x11 APPIMAGE_EXTRACT_AND_RUN=1 \
-  WEBKIT_DISABLE_COMPOSITING_MODE=1 setsid dbus-run-session -- tauri-driver --port 4444 > "$tmp/driver.log" 2>&1 &
-driver=$!
-sleep 3
+start_driver() {
+  env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=":$(cat "$tmp/display")" HOME="$tmp/home" \
+    SIMPLE_VAULT_HOME="$tmp/home/sv" SIMPLE_VAULT_E2E_PICK="$tmp/pick" GDK_BACKEND=x11 APPIMAGE_EXTRACT_AND_RUN=1 \
+    WEBKIT_DISABLE_COMPOSITING_MODE=1 setsid dbus-run-session -- tauri-driver --port 4444 >> "$tmp/driver.log" 2>&1 &
+  driver=$!
+  sleep 3
+}
+start_driver
 status=0
 python3 e2e/update.py "$tmp" "$port" "$PWD" || status=$?
+if [ "$status" -eq 0 ]; then
+  # Quit everything, including the copy the app restarted, and open it afresh.
+  kill -TERM "-$driver" || true
+  sleep 5
+  start_driver
+  python3 e2e/update.py "$tmp" "$port" "$PWD" after || status=$?
+fi
 [ "$status" -eq 0 ] || { echo "--- driver log ---"; grep -vE 'MESA|atspi|a11y|dbus' "$tmp/driver.log" | tail -n 30 || true; }
 echo "Screenshots: $tmp/shots"
 exit $status
