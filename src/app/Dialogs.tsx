@@ -458,6 +458,8 @@ function NewVault() {
 
 function RecoveryKey({ code, vault }: { code: string; vault: string }) {
   const [typed, setTyped] = useState('')
+  const [encrypting, setEncrypting] = useState(false)
+  const [copyPassword, setCopyPassword] = useState('')
   const matches = typed.trim().toUpperCase() === code.slice(code.lastIndexOf('-') + 1)
   return (
     <Modal
@@ -492,7 +494,31 @@ function RecoveryKey({ code, vault }: { code: string; vault: string }) {
           >
             Save printable sheet…
           </Btn>
+          <Btn size="sm" variant="ghost" onClick={() => setEncrypting(true)}>
+            Save encrypted copy…
+          </Btn>
         </div>
+        {encrypting && (
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <p className="text-[12px] text-text-2">A password-protected file holding the sheet. Use a password you will still know if you forget the master password, and keep the file somewhere else.</p>
+            <NewPassword label="Password for the copy" onValid={setCopyPassword} />
+            <Btn
+              size="sm"
+              disabled={copyPassword.length < 8}
+              onClick={() =>
+                run(async () => {
+                  const p = await api.pick('save', 'Save the encrypted recovery key', undefined, 'simple-vault-recovery.svfile')
+                  if (!p) return
+                  await api.recoverySave(vault, code, p.token, copyPassword)
+                  setEncrypting(false)
+                  toast('Saved the encrypted recovery key.', 'success')
+                })
+              }
+            >
+              Save…
+            </Btn>
+          </div>
+        )}
         <Field label="Type the last group of the key to confirm you saved it">
           <input aria-label="Last group of the recovery key" className={cx(inputCls, 'font-mono')} value={typed} onChange={(e) => setTyped(e.target.value)} />
         </Field>

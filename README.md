@@ -10,7 +10,7 @@ another copy of anything you cannot afford to lose.
 
 | | |
 |---|---|
-| Vaults | Several independent vaults; password, optional keyfile, recovery key; security profiles |
+| Vaults | Several independent vaults; password, optional keyfile, recovery key (printable or as an encrypted copy); security profiles |
 | Records | Logins, cards, identities, notes, SSH and API keys and more; custom fields, tags, history, attachments |
 | Tools | Password generator, one-time codes (including from a QR image), search |
 | Import | Bitwarden, KeePass and KeePassXC (`.kdbx`, CSV), 1Password (1PUX, CSV), LastPass, Dashlane, Chrome, Edge, Firefox, Apple Passwords, other CSV and JSON; preview and duplicate handling. Tested with sample files written for the tests, not with exports from every product |

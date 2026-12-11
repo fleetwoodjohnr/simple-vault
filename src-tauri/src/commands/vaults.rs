@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use simple_vault_core::config::{BackupPlan, Prefs};
 use simple_vault_core::crypto::{Cipher, Factors, Kdf, Key, Profile, SlotKind, new_keyfile, parse_recovery_code};
 use simple_vault_core::model::{Event, ItemKind, Settings};
+use simple_vault_core::package;
 use simple_vault_core::paths::write_private;
 use simple_vault_core::vault::{CreateOptions, HEADER_FILE, Report, Vault, read_header};
 use simple_vault_core::{Zeroizing, files, items, now, safe};
@@ -595,13 +596,10 @@ pub async fn vault_verify_recovery(app: AppHandle, id: String, code: String) -> 
     .await
 }
 
-/// Writes the printable recovery sheet to the picked file.
-#[tauri::command]
-pub fn recovery_save(picks: State<'_, Picks>, state: State<'_, AppState>, id: String, code: String, token: u32) -> CmdResult<()> {
-    let code = Zeroizing::new(code);
-    parse_recovery_code(&code)?;
+fn recovery_sheet(state: &AppState, id: &str, code: &str) -> CmdResult<Zeroizing<String>> {
+    parse_recovery_code(code)?;
     let config = state.config();
-    let vault = config.vault(&id)?;
+    let vault = config.vault(id)?;
     let sheet = Zeroizing::new(format!(
         "SIMPLE VAULT RECOVERY KEY\n\n\
          Vault:    {}\n\
@@ -616,7 +614,46 @@ pub fn recovery_save(picks: State<'_, Picks>, state: State<'_, AppState>, id: St
          the password and the recovery key are lost.\n",
         vault.name(),
         vault.path.display(),
-        code.as_str(),
+        code,
     ));
-    Ok(write_private(&picks.path(token)?, sheet.as_bytes())?)
+    Ok(sheet)
+}
+
+/// Writes the recovery sheet to the picked file: as plain text to print, or, with a password, as an
+/// encrypted `.svfile` that Simple Vault or the Reader opens.
+#[tauri::command]
+pub async fn recovery_save(app: AppHandle, id: String, code: String, token: u32, password: Option<Zeroizing<String>>) -> CmdResult<()> {
+    let code = Zeroizing::new(code);
+    blocking(move || {
+        let sheet = recovery_sheet(&app.state::<AppState>(), &id, &code)?;
+        let mut path = app.state::<Picks>().path(token)?;
+        let Some(password) = password else {
+            return Ok(write_private(&path, sheet.as_bytes())?);
+        };
+        if password.chars().count() < 8 {
+            return Err(CmdError::invalid("use at least 8 characters"));
+        }
+        if path.extension().is_none_or(|e| e != "svfile") {
+            let mut name = path.into_os_string();
+            name.push(".svfile");
+            path = name.into();
+        }
+        let options = package::Options {
+            password: password.as_bytes(),
+            keyfile: None,
+            cipher: Profile::Strong.cipher(),
+            kdf: Profile::Strong.kdf(),
+            compression: package::Compression::None,
+            kind: package::Kind::File,
+            volume_size: None,
+        };
+        let source = package::Source {
+            path: "recovery-key.txt".into(),
+            mtime: now(),
+            mode: 0,
+            open: Some(Box::new(|| Ok(Box::new(sheet.as_bytes()) as Box<dyn std::io::Read>))),
+        };
+        Ok(package::create(&path, &[source], &options, &mut |_| true)?)
+    })
+    .await
 }

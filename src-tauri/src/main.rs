@@ -257,6 +257,7 @@ fn main() {
             commands::files::node_trash,
             commands::files::node_purge,
             commands::files::files_import,
+            commands::files::files_remove_originals,
             commands::files::files_export,
             commands::files::file_preview,
             commands::files::file_versions,

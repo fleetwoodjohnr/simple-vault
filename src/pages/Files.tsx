@@ -36,6 +36,7 @@ export async function importInto(picked: Picked, parent: string | null) {
   const report = await runOp('Encrypting', (op) => api.filesImport(vault, picked.token, parent, onConflict, op))
   if (!report) return
   toast(`Added ${report.files} file(s) (${bytes(report.bytes)}). The originals are unchanged.`, 'success')
+  if (report.files) set({ originals: picked })
   if (report.skipped.length) toast(`Skipped ${report.skipped.length}: ${report.skipped.slice(0, 3).map(([n, why]) => `${n} (${why})`).join('; ')}`, 'error')
 }
 
@@ -44,10 +45,26 @@ async function pickAndImport(kind: 'files' | 'folder', parent: string | null) {
   if (picked) await importInto(picked, parent)
 }
 
+async function removeOriginals(picked: Picked) {
+  const ok = await confirm(
+    'Delete the originals?',
+    `Deletes ${picked.paths.length === 1 ? picked.paths[0] : `the ${picked.paths.length} items you added`}. Only files whose exact contents are in the vault are deleted; anything else stays. They are overwritten once first, which cannot guarantee erasure on SSDs, snapshotting filesystems or synced folders. Deleted files do not go to the recycle bin.`,
+    'Delete originals',
+    true
+  )
+  if (!ok) return
+  const report = await runOp('Removing originals', (op) => api.filesRemoveOriginals(get().vault!, picked.token, op))
+  if (!report) return
+  set({ originals: null })
+  toast(`Deleted ${report.removed} original file(s).`, 'success')
+  if (report.kept.length) toast(`Kept ${report.kept.length}: ${report.kept.slice(0, 3).map(([n, why]) => `${n} (${why})`).join('; ')}`, 'error')
+}
+
 export function Files({ tree }: { tree: boolean }) {
   const nodes = useApp((s) => s.nodes)
   const vault = useApp((s) => s.vault)!
   const dropped = useApp((s) => s.dropped)
+  const originals = useApp((s) => s.originals)
   const focus = useApp((s) => s.focus)
   const [folder, setFolder] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[]>([])
@@ -141,6 +158,11 @@ export function Files({ tree }: { tree: boolean }) {
       subtitle={`${shown.length} item${shown.length === 1 ? '' : 's'}${selected.length ? ` · ${selected.length} selected` : ''}`}
       actions={
         <>
+          {originals && (
+            <Btn variant="ghost" onClick={() => run(() => removeOriginals(originals))}>
+              Delete originals…
+            </Btn>
+          )}
           <input aria-label="Filter files" className={cx(inputCls, '!w-44')} placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <select aria-label="Sort" className={cx(inputCls, '!w-auto')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="name">By name</option>

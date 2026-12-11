@@ -88,6 +88,14 @@ s.shot("02-new-vault")
 s.click(button("Create vault"))
 code = s.text("//*[@data-testid='recovery-code']")
 assert len(code.replace("-", "")) == 32, code
+sheet = os.path.join(work, "recovery.svfile")
+s.click(button("Save encrypted copy…"))
+s.type_into(field("Password for the copy"), "another long passphrase")
+s.type_into(field("Confirm password for the copy"), "another long passphrase")
+pick(sheet)
+s.click(button("Save…"))
+s.wait(says("Saved the encrypted recovery key"), 120)
+assert code.encode() not in open(sheet, "rb").read()
 s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
 s.click(button("I have stored it"))
 # First vault: the short setup follows.
@@ -172,6 +180,17 @@ pixel = s.js("const c = document.querySelector('canvas[aria-label=\\'Page 1\\']'
 assert pixel[:3] == [0, 0, 255], f"the PDF was not drawn: {pixel}"
 s.shot("05b-pdf")
 s.keys("\ue00c")
+
+# An original can be deleted once its exact contents are in the vault.
+spare = os.path.join(work, "spare.txt")
+open(spare, "w").write("only a copy\n")
+pick(spare)
+s.click(button("Add files"))
+s.wait(says("spare.txt"))
+s.click(button("Delete originals…"))
+s.click("//*[@role='dialog']//button[normalize-space(.)='Delete originals']")
+s.wait(says("Deleted 1 original"), 60)
+assert not os.path.exists(spare)
 
 step(8, "export an independent encrypted folder package")
 s.click(labelled("Select Documents"))

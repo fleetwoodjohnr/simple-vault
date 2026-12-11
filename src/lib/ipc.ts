@@ -46,7 +46,8 @@ export const api = {
     call<void>('vault_change_password', { id, auth, recovery, password, newKeyfile, kdf }),
   activity: () => call<void>('activity'),
   vaultVerifyRecovery: (id: string, code: string) => call<boolean>('vault_verify_recovery', { id, code }),
-  recoverySave: (id: string, code: string, token: number) => call<void>('recovery_save', { id, code, token }),
+  recoverySave: (id: string, code: string, token: number, password: string | null = null) =>
+    call<void>('recovery_save', { id, code, token, password }),
   vaultNewRecovery: (id: string, auth: T.Auth) => call<string>('vault_new_recovery', { id, auth }),
   vaultRemoveSlot: (id: string, auth: T.Auth, slot: string) => call<void>('vault_remove_slot', { id, auth, slot }),
   vaultRotate: (id: string, auth: T.Auth, strength: T.Strength, backupTo: number, op: number) =>
@@ -112,6 +113,7 @@ export const api = {
   healthBreaches: (id: string, op: number) => call<T.Breached[]>('health_breaches', { id, op }),
   integrationGet: () => call<boolean | null>('integration_get'),
   integrationSet: (enabled: boolean) => call<void>('integration_set', { enabled }),
+  filesRemoveOriginals: (id: string, token: number, op: number) => call<T.Removed>('files_remove_originals', { id, token, op }),
   packageCreate: (
     pkg: {
       source: number | null

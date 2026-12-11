@@ -151,6 +151,15 @@ const ABOUT: Record<ProfileName | 'custom', string> = {
   custom: 'Choose the cipher and key derivation yourself.',
 }
 
+/** Times the profiles here and says which suits this computer. It never changes the choice. */
+async function recommend(profiles: { name: ProfileName; kdf: Kdf }[]): Promise<string> {
+  const time = async (name: ProfileName) => (await api.benchmark(profiles.find((p) => p.name === name)!.kdf)) / 1000
+  const strong = await time('strong')
+  if (strong <= 3) return `Strong is a good choice here: unlocking takes ${strong.toFixed(1)} s.`
+  const balanced = await time('balanced')
+  return `Strong takes ${strong.toFixed(1)} s here; Balanced (${balanced.toFixed(1)} s) is a reasonable choice if that is too slow.`
+}
+
 /** Security profile, with what it means and a real timing on this computer. */
 export function StrengthPicker({ value, onChange }: { value: Strength; onChange: (s: Strength) => void }) {
   const info = useApp((s) => s.info)!
@@ -250,6 +259,17 @@ export function StrengthPicker({ value, onChange }: { value: Strength; onChange:
           }}
         >
           Time it on this computer
+        </Btn>
+        <Btn
+          size="sm"
+          variant="ghost"
+          type="button"
+          onClick={() => {
+            setTiming('Measuring…')
+            void run(async () => setTiming(await recommend(info.profiles))).then(() => setTiming((t) => (t === 'Measuring…' ? '' : t)))
+          }}
+        >
+          Recommend one
         </Btn>
         <span className="text-[11.5px] text-text-3">{timing}</span>
       </div>

@@ -73,6 +73,7 @@ const COMMANDS: &[&str] = &[
     "node_trash",
     "node_purge",
     "files_import",
+    "files_remove_originals",
     "files_export",
     "file_preview",
     "file_versions",

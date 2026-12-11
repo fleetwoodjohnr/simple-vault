@@ -49,6 +49,8 @@ interface State {
   pkg: Picked | null
   /** Files dropped on the window, waiting for the current page to take them. */
   dropped: Picked | null
+  /** What was last added to the vault, so the originals can be offered for removal. */
+  originals: Picked | null
   /** A record or file the current page should open. */
   focus: string | null
   /** Command for the current page (new record, etc.). */
@@ -72,6 +74,7 @@ export const useApp = create<State>(() => ({
   dialog: null,
   pkg: null,
   dropped: null,
+  originals: null,
   focus: null,
   request: null,
 }))
@@ -126,7 +129,7 @@ export async function refresh() {
 }
 
 export async function selectVault(id: string) {
-  set({ vault: id, focus: null, items: [], nodes: [], overview: null })
+  set({ vault: id, focus: null, items: [], nodes: [], overview: null, originals: null })
   await run(refresh)
 }
 
@@ -194,7 +197,7 @@ export const copied = (seconds: number, what = 'Copied') =>
 export async function startEvents() {
   await listen<[string[], string]>('locked', async () => {
     // Drop anything sensitive before doing anything else.
-    set({ items: [], nodes: [], overview: null, templates: [], focus: null, dialog: null, pkg: null, dropped: null, recovered: null })
+    set({ items: [], nodes: [], overview: null, templates: [], focus: null, dialog: null, pkg: null, dropped: null, originals: null, recovered: null })
     get().ask?.resolve(null as never)
     set({ ask: null })
     await run(refresh)

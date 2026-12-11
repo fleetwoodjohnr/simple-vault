@@ -659,6 +659,103 @@ pub fn read_into_memory(vault: &Vault, id: &Uuid, limit: u64) -> Result<Vec<u8>>
     Ok(out)
 }
 
+// ---------- removing originals ----------
+
+#[derive(Debug, Default, Serialize)]
+pub struct Removed {
+    pub removed: u64,
+    /// Path and why it was left alone.
+    pub kept: Vec<(String, String)>,
+}
+
+/// After an import: deletes those originals whose exact contents are in the vault, and leaves
+/// everything else. Each file is overwritten once first, which helps on some disks and cannot be
+/// relied on (SSDs, copy-on-write filesystems, snapshots and synced folders keep old blocks).
+pub fn remove_originals(vault: &Vault, paths: &[PathBuf], progress: Progress) -> Result<Removed> {
+    let stored: HashSet<(u64, [u8; 32])> =
+        vault.catalog.nodes.values().filter(|n| n.meta.trashed.is_none()).filter_map(|n| n.current()).map(|v| (v.size, v.sha256)).collect();
+    let home = fs::canonicalize(vault.dir())?;
+    for path in paths {
+        if let Ok(path) = fs::canonicalize(path)
+            && (path.starts_with(&home) || home.starts_with(&path))
+        {
+            return Err(Error::invalid("that selection contains the vault itself"));
+        }
+    }
+    let mut report = Removed::default();
+    for path in paths {
+        remove_tree(path, &stored, &mut report, 0, progress)?;
+    }
+    Ok(report)
+}
+
+fn remove_tree(path: &Path, stored: &HashSet<(u64, [u8; 32])>, report: &mut Removed, depth: usize, progress: Progress) -> Result<()> {
+    let keep = |report: &mut Removed, why: String| report.kept.push((path.display().to_string(), why));
+    let meta = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) => {
+            keep(report, e.to_string());
+            return Ok(());
+        }
+    };
+    if meta.is_dir() && depth < MAX_DEPTH {
+        for entry in fs::read_dir(path)? {
+            remove_tree(&entry?.path(), stored, report, depth + 1, progress)?;
+        }
+        // Only succeeds if nothing was kept inside.
+        let _ = fs::remove_dir(path);
+    } else if !meta.is_file() {
+        keep(report, "a link or special file".into());
+    } else if shared(&meta) {
+        keep(report, "it has other hard links, which overwriting would damage".into());
+    } else {
+        match overwrite_if_stored(path, meta.len(), stored, progress) {
+            Ok(true) => report.removed += 1,
+            Ok(false) => keep(report, "not in the vault, or changed since it was added".into()),
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(e) => keep(report, e.to_string()),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn shared(meta: &fs::Metadata) -> bool {
+    std::os::unix::fs::MetadataExt::nlink(meta) > 1
+}
+
+#[cfg(not(unix))]
+fn shared(_: &fs::Metadata) -> bool {
+    false
+}
+
+fn overwrite_if_stored(path: &Path, size: u64, stored: &HashSet<(u64, [u8; 32])>, progress: Progress) -> Result<bool> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut file = fs::File::open(path)?;
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+        if !progress(n as u64) {
+            return Err(Error::Cancelled);
+        }
+    }
+    if !stored.contains(&(size, hash.finalize().into())) {
+        return Ok(false);
+    }
+    drop(file);
+    let mut file = fs::OpenOptions::new().write(true).open(path)?;
+    io::copy(&mut io::repeat(0).take(size), &mut file)?;
+    file.sync_all()?;
+    drop(file);
+    fs::remove_file(path)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -759,5 +856,31 @@ mod tests {
         assert!(v.catalog.nodes.is_empty());
         let report = v.check(&mut no_progress()).unwrap();
         assert!(report.unreferenced.is_empty() && report.interrupted.is_empty(), "{report:?}");
+    }
+
+    #[test]
+    fn only_stored_originals_are_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        for (name, body) in [("same.txt", "one"), ("sub/also.txt", "two"), ("changed.txt", "three"), ("linked.txt", "four")] {
+            fs::write(src.join(name), body).unwrap();
+        }
+        let (mut v, _) = Vault::create(&tmp.path().join("v"), b"pw", &options(), "aaaaaaaa").unwrap();
+        import(&mut v, std::slice::from_ref(&src), None, OnConflict::KeepBoth, &mut no_progress()).unwrap();
+        fs::write(src.join("changed.txt"), "edited").unwrap();
+        fs::write(src.join("new.txt"), "never added").unwrap();
+        #[cfg(unix)]
+        fs::hard_link(src.join("linked.txt"), tmp.path().join("elsewhere")).unwrap();
+
+        let report = remove_originals(&v, std::slice::from_ref(&src), &mut no_progress()).unwrap();
+        assert!(!src.join("same.txt").exists() && !src.join("sub").exists());
+        assert!(src.join("changed.txt").exists() && src.join("new.txt").exists());
+        #[cfg(unix)]
+        {
+            assert_eq!((report.removed, report.kept.len()), (2, 3));
+            assert_eq!(fs::read_to_string(tmp.path().join("elsewhere")).unwrap(), "four");
+        }
+        assert!(remove_originals(&v, &[tmp.path().to_path_buf()], &mut no_progress()).is_err());
     }
 }

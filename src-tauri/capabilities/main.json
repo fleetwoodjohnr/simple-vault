@@ -73,6 +73,7 @@
     "allow-node-trash",
     "allow-node-purge",
     "allow-files-import",
+    "allow-files-remove-originals",
     "allow-files-export",
     "allow-file-preview",
     "allow-file-versions",

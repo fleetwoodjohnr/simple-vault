@@ -82,6 +82,19 @@ pub async fn files_import(
     .await
 }
 
+/// Deletes the picked originals whose exact contents are now in the vault; nothing else.
+#[tauri::command]
+pub async fn files_remove_originals(app: AppHandle, id: String, token: u32, op: u32) -> CmdResult<files::Removed> {
+    blocking(move || {
+        let paths = app.state::<Picks>().paths(token)?;
+        app.state::<AppState>().with(&id, |v| {
+            let mut operation = Operation::start(&app, op, disk_size(&paths));
+            Ok(files::remove_originals(v, &paths, &mut operation.callback())?)
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn files_export(app: AppHandle, id: String, ids: Vec<Uuid>, dest: u32, op: u32) -> CmdResult<u64> {
     blocking(move || {

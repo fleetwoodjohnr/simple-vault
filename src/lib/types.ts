@@ -205,3 +205,4 @@ export interface ExportRequest { items: string[] | null; format: ExportFormat; d
 export type Issue = 'weak' | 'reused' | 'duplicate' | 'expired' | 'expiring' | 'old' | 'insecure-site' | 'no-code'
 export interface Finding { id: string; title: string; issue: Issue; detail: string }
 export interface Breached { id: string; title: string; count: number }
+export interface Removed { removed: number; kept: [string, string][] }
