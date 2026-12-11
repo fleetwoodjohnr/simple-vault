@@ -18,9 +18,10 @@ pub struct DriveStatus {
     path: Option<PathBuf>,
 }
 
-/// In the session's runtime folder (in memory, owner-only), unless this copy keeps to itself.
-fn root(state: &AppState) -> PathBuf {
-    let isolated = state.paths.portable || std::env::var_os("SIMPLE_VAULT_HOME").is_some();
+/// In the session's runtime folder (in memory, owner-only), for portable copies too: their own
+/// folder may well be on a USB stick or in a synced folder. Tests keep to theirs.
+pub fn root(state: &AppState) -> PathBuf {
+    let isolated = std::env::var_os("SIMPLE_VAULT_HOME").is_some();
     match std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !isolated && Path::new(d).is_absolute()) {
         Some(runtime) => Path::new(&runtime).join("simple-vault").join("drives"),
         None => state.paths.data.join("drives"),

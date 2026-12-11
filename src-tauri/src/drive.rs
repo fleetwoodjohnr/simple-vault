@@ -17,6 +17,16 @@ use none::Drive;
 #[derive(Default)]
 pub struct Drives(Mutex<HashMap<String, Drive>>);
 
+/// Clears drives a crashed run left behind.
+pub fn sweep(root: &Path) {
+    #[cfg(target_os = "linux")]
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        linux::clear_dead(&entry.path());
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = root;
+}
+
 /// Whether this computer can mount drives at all.
 pub fn available() -> bool {
     cfg!(target_os = "linux")
@@ -73,7 +83,7 @@ mod none {
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::ffi::OsStr;
     use std::fs::{self, File};
     use std::io::{self, Read, Seek, SeekFrom};
@@ -98,6 +108,8 @@ mod linux {
     struct Contents {
         tree: Tree,
         open: HashMap<u64, SealedReader<File>>,
+        /// Files whose contents the kernel may have cached.
+        cached: HashSet<u64>,
     }
 
     /// `None` once the drive is closed: every key and decrypted block is gone.
@@ -117,15 +129,21 @@ mod linux {
         pub path: PathBuf,
     }
 
-    /// An empty, owner-only folder to mount on, clearing what a crashed run left mounted.
+    /// Detaches a drive whose program has gone without unmounting it.
+    pub fn clear_dead(path: &Path) {
+        if fs::metadata(path).is_err_and(|e| e.raw_os_error() == Some(ENOTCONN)) {
+            let _ = std::process::Command::new("fusermount3").args(["-u", "-q", "-z", "--"]).arg(path).status();
+            let _ = fs::remove_dir(path);
+        }
+    }
+
+    /// An empty, owner-only folder to mount on.
     fn mount_point(root: &Path, name: &str) -> io::Result<PathBuf> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(root)?;
         let name = simple_vault_core::safe::name(name).unwrap_or("vault");
         for n in 1..100 {
             let path = root.join(if n == 1 { name.to_string() } else { format!("{name} ({n})") });
-            if fs::metadata(&path).is_err_and(|e| e.raw_os_error() == Some(ENOTCONN)) {
-                let _ = std::process::Command::new("fusermount3").args(["-u", "-q", "-z", "--"]).arg(&path).status();
-            }
+            clear_dead(&path);
             match fs::DirBuilder::new().mode(0o700).create(&path) {
                 Ok(()) => return Ok(path),
                 // Left over and empty is fine to use; anything else belongs to someone.
@@ -145,7 +163,7 @@ mod linux {
         pub fn mount(tree: Tree, root: &Path, name: &str) -> io::Result<Drive> {
             let path = mount_point(root, name)?;
             let owner = fs::metadata(&path)?;
-            let shared: Shared = Arc::new(Mutex::new(Some(Contents { tree, open: HashMap::new() })));
+            let shared: Shared = Arc::new(Mutex::new(Some(Contents { tree, open: HashMap::new(), cached: HashSet::new() })));
             let filesystem = Fs { shared: shared.clone(), next: AtomicU64::new(1), uid: owner.uid(), gid: owner.gid() };
             let mut config = Config::default();
             // Only this user (the default), nothing executable, nothing writable.
@@ -167,9 +185,15 @@ mod linux {
         /// Forgets the contents, then detaches. Programs with a file open get errors.
         pub fn eject(self) {
             let Drive { shared, session, path } = self;
-            locked(&shared).take();
+            let cached = locked(&shared).take().map(|c| c.cached).unwrap_or_default();
+            let kernel = session.notifier();
             let (done, wait) = mpsc::channel();
             std::thread::spawn(move || {
+                // A program holding a file would otherwise go on reading it from the kernel's
+                // cache, or through its mapping.
+                for number in cached {
+                    let _ = kernel.inval_inode(INodeNo(number), 0, 0);
+                }
                 // Waits several seconds if a program still holds a file; the drive is already
                 // detached by then.
                 let _ = session.umount_and_join();
@@ -251,6 +275,7 @@ mod linux {
             let opened = self.with(|c| {
                 let reader = c.tree.open(ino.0).map_err(|_| Errno::EIO)?;
                 c.open.insert(handle, reader);
+                c.cached.insert(ino.0);
                 Ok(())
             });
             match opened {
@@ -297,7 +322,7 @@ mod linux {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::fs;
-    use std::io::Read;
+    use std::io::{Read, Seek};
 
     use simple_vault_core::crypto::{Cipher, Profile};
     use simple_vault_core::files::{self, OnConflict};
@@ -327,12 +352,19 @@ mod tests {
         assert_eq!(fs::read_dir(&path).unwrap().count(), 1);
         assert!(fs::write(path.join("new.txt"), "x").is_err());
 
+        // Read it all first, so that the kernel has the contents cached.
         let mut held = fs::File::open(path.join("note.txt")).unwrap();
+        let mut seen = String::new();
+        held.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, text);
         drives.close(None);
         assert!(drives.path("v").is_none());
         // Detached: the name is gone, and the file still held cannot be read any further.
         assert!(!path.join("note.txt").exists());
-        let mut rest = Vec::new();
-        assert!(held.read_to_end(&mut rest).is_err(), "read {} bytes after closing", rest.len());
+        // A short read is the one the kernel's cache would answer.
+        held.rewind().unwrap();
+        let mut again = [0u8; 19];
+        let result = held.read(&mut again);
+        assert!(result.is_err(), "read after closing: {result:?} {again:?}");
     }
 }

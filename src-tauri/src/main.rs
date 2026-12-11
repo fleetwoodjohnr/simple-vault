@@ -166,6 +166,7 @@ fn main() {
             if let Err(e) = apply_global_shortcut(&handle, &shortcut) {
                 eprintln!("simple-vault: global shortcut not registered: {e}");
             }
+            drive::sweep(&commands::drive::root(&handle.state::<AppState>()));
             state::watch_session(handle.clone());
             state::watch_idle(handle.clone());
             let cwd = std::env::current_dir().unwrap_or_default();

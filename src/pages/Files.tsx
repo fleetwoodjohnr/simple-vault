@@ -100,7 +100,7 @@ export function Files({ tree }: { tree: boolean }) {
 
   const [drive, setDrive] = useState<DriveStatus | null>(null)
   const checkDrive = async () => setDrive(await api.driveGet(vault))
-  useEffect(() => void run(checkDrive), [vault])
+  useEffect(() => void run(checkDrive), [vault, nodes])
   const openDrive = async () => {
     const ok = await confirm(
       'Open these files as a drive?',

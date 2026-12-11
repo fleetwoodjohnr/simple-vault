@@ -197,7 +197,8 @@ pub fn watch_session(app: AppHandle) {
             tauri::async_runtime::spawn_blocking(move || {
                 // Drives close even for vaults that stay unlocked.
                 handle.state::<Drives>().close(None);
-                lock(&handle, Some(ids), reason)
+                lock(&handle, Some(ids), reason);
+                let _ = handle.emit("changed", ());
             });
         })
         .await;

@@ -211,6 +211,9 @@ if FUSE:
     s.wait(labelled("Open as a drive"))
     assert not os.path.exists(mounted)
 
+else:
+    print("step 7b: SKIPPED, no FUSE here")
+
 # An original can be deleted once its exact contents are in the vault.
 spare = os.path.join(work, "spare.txt")
 open(spare, "w").write("only a copy\n")
@@ -313,6 +316,7 @@ if FUSE:
     # Locking closes a drive even while a program holds one of its files open.
     mounted = open_drive()
     held = open(os.path.join(mounted, "letter.txt"), "rb", buffering=0)
+    assert held.read()  # now cached by the kernel
 # With a record open, locking must not leave an error behind.
 s.click(labelled("All Items", "button"))
 s.click("(//*[normalize-space(text())='Example account'])[1]")
@@ -323,7 +327,8 @@ assert not s.els(says("the vault is locked")), "an error appeared on locking"
 if FUSE:
     assert not os.path.exists(os.path.join(mounted, "letter.txt")), "the drive is still there after locking"
     try:
-        raise AssertionError(f"read after locking: {held.read()[:40]!r}")
+        held.seek(0)
+        raise AssertionError(f"read after locking: {held.read(4)!r}")
     except OSError:
         pass
     held.close()
