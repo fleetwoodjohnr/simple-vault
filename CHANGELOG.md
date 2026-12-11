@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0
+
+- First stable release.
+- New icon, a safe’s combination dial, with steel-grey highlights in place of purple.
+- Sync is now also tested against real WebDAV and S3 server software.
+
 ## 0.4.0
 
 - A drive can be opened to allow saving: files are stored as new versions when closed, and

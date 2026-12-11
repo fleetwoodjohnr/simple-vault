@@ -28,7 +28,7 @@
 }
 
 :root {
-  --accent: #a21caf;
+  --accent: #334155;
   --accent-fg: #ffffff;
   --bg: #f7f7f8;
   --panel: #ffffff;
@@ -54,6 +54,9 @@
 }
 
 .dark {
+  /* lighter, so that buttons and the focus outline stand out: ≥3:1 on dark surfaces, and
+     white text on it stays ≥4.5:1 */
+  --accent: #64748b;
   --bg: #121214;
   --panel: #18181b;
   --panel-2: #1c1c20;
