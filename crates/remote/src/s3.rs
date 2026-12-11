@@ -3,8 +3,7 @@
 // ponytail: single-request uploads only, which S3 limits to 5 GiB per file; add multipart if a
 // vault ever holds files that large.
 
-use std::io::Write;
-use std::path::Path;
+use std::io::{Read, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -12,11 +11,11 @@ use sha2::{Digest, Sha256};
 use simple_vault_core::model::RemoteConfig;
 use simple_vault_core::sync::{Remote, copy_limited};
 use simple_vault_core::{Error, Result, Zeroizing};
-use ureq::Agent;
 use ureq::http::{Request, request::Builder};
+use ureq::{Agent, SendBody};
 
 use crate::xml::{Part, walk};
-use crate::{Address, encode, open, send, text, unexpected};
+use crate::{Address, encode, send, text, unexpected};
 
 pub struct S3 {
     agent: Agent,
@@ -30,12 +29,12 @@ pub struct S3 {
 }
 
 /// What a request is signed over. Headers must be lower case and sorted by name.
-struct Signed<'a> {
-    method: &'a str,
-    path: &'a str,
-    query: &'a str,
-    headers: &'a [(&'a str, &'a str)],
-    payload: &'a str,
+pub(crate) struct Signed<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub query: &'a str,
+    pub headers: &'a [(&'a str, &'a str)],
+    pub payload: &'a str,
 }
 
 fn hmac(key: &[u8], data: &str) -> Vec<u8> {
@@ -45,7 +44,7 @@ fn hmac(key: &[u8], data: &str) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
-fn signature(request: &Signed, secret: &str, region: &str, time: &str) -> String {
+pub(crate) fn signature(request: &Signed, secret: &str, region: &str, time: &str) -> String {
     let date = &time[..8];
     let names = request.headers.iter().map(|h| h.0).collect::<Vec<_>>().join(";");
     let headers: String = request.headers.iter().map(|(name, value)| format!("{name}:{}\n", value.trim())).collect();
@@ -172,8 +171,9 @@ impl Remote for S3 {
         }
     }
 
-    fn put(&mut self, name: &str, from: &Path) -> Result<()> {
-        let response = send(&self.agent, self.request("PUT", &self.key(name), &[]).body(open(from)?))?;
+    fn put(&mut self, name: &str, from: &mut dyn Read, size: u64) -> Result<()> {
+        let response =
+            send(&self.agent, self.request("PUT", &self.key(name), &[]).header("content-length", size).body(SendBody::from_reader(from)))?;
         match response.status {
             200 => Ok(()),
             other => Err(unexpected(other)),

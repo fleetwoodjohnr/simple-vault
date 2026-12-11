@@ -199,7 +199,7 @@ export const copied = (seconds: number, what = 'Copied') =>
 export async function startEvents() {
   await listen<[string[], string]>('locked', async () => {
     // Drop anything sensitive before doing anything else.
-    set({ items: [], nodes: [], overview: null, templates: [], focus: null, dialog: null, pkg: null, dropped: null, originals: null, recovered: null })
+    set({ items: [], nodes: [], overview: null, templates: [], focus: null, dialog: null, pkg: null, dropped: null, originals: null, recovered: null, progress: null })
     get().ask?.resolve(null as never)
     set({ ask: null })
     await run(refresh)

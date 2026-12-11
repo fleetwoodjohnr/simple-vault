@@ -1,7 +1,6 @@
 //! The network side of synchronisation: WebDAV and S3-compatible storage, over HTTPS.
 //! What passes through here is already encrypted; see `simple_vault_core::sync`.
 
-use std::path::Path;
 use std::time::Duration;
 
 use simple_vault_core::model::{RemoteConfig, RemoteKind};
@@ -93,10 +92,6 @@ pub(crate) fn unexpected(status: u16) -> Error {
 /// A listing is small; this stops a server from filling memory with one.
 pub(crate) fn text(mut body: ureq::Body) -> Result<String> {
     body.with_config().limit(32 << 20).read_to_string().map_err(|e| Error::Remote(e.to_string()))
-}
-
-pub(crate) fn open(from: &Path) -> Result<std::fs::File> {
-    Ok(std::fs::File::open(from)?)
 }
 
 /// Percent-encodes everything except unreserved characters and, if asked, `/`.

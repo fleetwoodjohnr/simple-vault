@@ -140,9 +140,9 @@ impl Remote for Folder {
         sync::copy_limited(file, into, limit)?;
         Ok(true)
     }
-    fn put(&mut self, name: &str, from: &Path) -> Result<()> {
+    fn put(&mut self, name: &str, from: &mut dyn std::io::Read, size: u64) -> Result<()> {
         fs::create_dir_all(self.0.join(name).parent().unwrap())?;
-        fs::copy(from, self.0.join(name))?;
+        assert_eq!(std::io::copy(from, &mut fs::File::create(self.0.join(name))?)?, size);
         Ok(())
     }
     fn delete(&mut self, name: &str) -> Result<()> {
@@ -232,4 +232,26 @@ fn a_tampering_server_is_noticed() {
     // Someone else's vault in the remote folder is never overwritten.
     let (mut other, _) = Vault::create(&tmp.path().join("other"), b"password", &options, "cccccccc").unwrap();
     assert!(through(&mut other, &remote).is_err());
+}
+
+#[test]
+fn a_transfer_stops_inside_a_file_when_asked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, remote) = (tmp.path().join("a"), tmp.path().join("remote"));
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut vault, _) = Vault::create(&a, b"password", &options, "aaaaaaaa").unwrap();
+    let source = tmp.path().join("big");
+    fs::write(&source, vec![1u8; 4 << 20]).unwrap();
+    files::import(&mut vault, &[source], None, OnConflict::KeepBoth, &mut |_| true).unwrap();
+    // Far fewer checks than the file has chunks, but more than precede its upload.
+    let mut left = 20;
+    let stopped = sync::sync(&mut vault, &mut Folder(remote.clone()), &mut |_| {
+        left -= i32::from(left > 0);
+        left > 0
+    });
+    assert!(matches!(stopped, Err(simple_vault_core::Error::Cancelled)), "{stopped:?}");
+    let sent = fs::read_dir(remote.join("objects")).unwrap().flatten().flat_map(|d| fs::read_dir(d.path()).unwrap().flatten());
+    let sizes: Vec<u64> = sent.map(|f| f.metadata().unwrap().len()).collect();
+    assert!(sizes.len() == 1 && sizes[0] < 4 << 20, "{sizes:?}");
+    assert!(!remote.join("vault.svault").exists() && !remote.join("catalog").exists());
 }

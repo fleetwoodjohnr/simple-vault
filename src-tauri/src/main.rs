@@ -176,11 +176,8 @@ fn main() {
                     if window.is_minimized().unwrap_or(false) {
                         tauri::async_runtime::spawn_blocking(move || {
                             let state = app.state::<AppState>();
-                            let ids: Vec<String> = state
-                                .open_ids()
-                                .into_iter()
-                                .filter(|id| state.with(id, |v| Ok(v.catalog.settings.lock_on_minimize)).unwrap_or(false))
-                                .collect();
+                            let ids: Vec<String> =
+                                state.open_ids().into_iter().filter(|id| state.settings(id).is_some_and(|s| s.lock_on_minimize)).collect();
                             if !ids.is_empty() {
                                 state::lock(&app, Some(ids), "minimized");
                             }

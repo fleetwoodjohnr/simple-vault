@@ -2,10 +2,11 @@
 //! drops it.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
 use simple_vault_core::config::Config;
+use simple_vault_core::model::Settings;
 use simple_vault_core::paths::AppPaths;
 use simple_vault_core::vault::Vault;
 use simple_vault_platform::clipboard::Clipboard;
@@ -20,6 +21,9 @@ pub struct AppState {
     pub paths: AppPaths,
     pub config: Mutex<Config>,
     open: Mutex<HashMap<String, Slot>>,
+    /// A copy of each open vault's settings, so that deciding what to lock never waits for a
+    /// long operation that holds the vault.
+    settings: Mutex<HashMap<String, Settings>>,
     /// Vaults with changes (access times) worth saving when they lock.
     touched: Mutex<HashSet<String>>,
     pub clipboard: Clipboard,
@@ -40,6 +44,7 @@ impl AppState {
             paths,
             config: Mutex::new(config),
             open: Mutex::default(),
+            settings: Mutex::default(),
             touched: Mutex::default(),
             clipboard: Clipboard::default(),
             last_active: Mutex::new(Instant::now()),
@@ -74,7 +79,13 @@ impl AppState {
         locked(&self.open).keys().cloned().collect()
     }
 
+    /// The settings of an open vault, as of the last time it was used.
+    pub fn settings(&self, id: &str) -> Option<Settings> {
+        locked(&self.settings).get(id).cloned()
+    }
+
     pub fn insert(&self, id: &str, vault: Vault) {
+        locked(&self.settings).insert(id.to_string(), vault.catalog.settings.clone());
         locked(&self.open).insert(id.to_string(), Arc::new(Mutex::new(Some(vault))));
     }
 
@@ -85,7 +96,10 @@ impl AppState {
     pub fn with<T>(&self, id: &str, f: impl FnOnce(&mut Vault) -> CmdResult<T>) -> CmdResult<T> {
         let slot = self.slot(id)?;
         let mut g = locked(&slot);
-        f(g.as_mut().ok_or_else(|| CmdError::new("locked", "the vault is locked"))?)
+        let vault = g.as_mut().ok_or_else(|| CmdError::new("locked", "the vault is locked"))?;
+        let out = f(vault);
+        locked(&self.settings).insert(id.to_string(), vault.catalog.settings.clone());
+        out
     }
 
     /// Two unlocked vaults at once, for copying between them.
@@ -110,15 +124,23 @@ impl AppState {
         locked(&self.touched).insert(id.to_string());
     }
 
-    fn close(&self, id: &str) -> bool {
+    /// Drops a vault's keys. An operation still holding the vault has been told to stop; unless
+    /// `wait`, the keys go as soon as it lets go, without holding up the lock screen.
+    fn close(&self, id: &str, wait: bool) -> bool {
         let Some(slot) = locked(&self.open).remove(id) else { return false };
         let touched = locked(&self.touched).remove(id);
-        // Waits for any running operation, then drops the keys.
-        if let Some(mut vault) = locked(&slot).take()
-            && touched
-        {
-            vault.log("locked", "");
-            let _ = vault.save();
+        let shut = move |slot: &Mutex<Option<Vault>>| {
+            if let Some(mut vault) = locked(slot).take()
+                && touched
+            {
+                vault.log("locked", "");
+                let _ = vault.save();
+            }
+        };
+        if !wait && matches!(slot.try_lock(), Err(TryLockError::WouldBlock)) {
+            std::thread::spawn(move || shut(&slot));
+        } else {
+            shut(&slot);
         }
         true
     }
@@ -130,7 +152,7 @@ pub fn lock(app: &AppHandle, ids: Option<Vec<String>>, reason: &str) {
     let all = ids.is_none();
     app.state::<Ops>().cancel_all();
     let ids = ids.unwrap_or_else(|| state.open_ids());
-    let closed: Vec<String> = ids.into_iter().filter(|id| state.close(id)).collect();
+    let closed: Vec<String> = ids.into_iter().filter(|id| state.close(id, reason == "exit")).collect();
     if all {
         app.state::<Packages>().close_all();
     }
@@ -149,14 +171,7 @@ pub fn watch_session(app: AppHandle) {
             let ids: Vec<String> = state
                 .open_ids()
                 .into_iter()
-                .filter(|id| {
-                    state
-                        .with(id, |v| {
-                            let s = &v.catalog.settings;
-                            Ok(if reason == "sleep" { s.lock_on_sleep } else { s.lock_on_screen_lock })
-                        })
-                        .unwrap_or(true)
-                })
+                .filter(|id| state.settings(id).is_none_or(|s| if reason == "sleep" { s.lock_on_sleep } else { s.lock_on_screen_lock }))
                 .collect();
             let handle = handle.clone();
             // Off the notification thread: locking may wait for a running operation.
@@ -178,6 +193,11 @@ pub fn watch_idle(app: AppHandle) {
             tick = (tick + 1) % 6;
             std::thread::sleep(Duration::from_secs(5));
             let state = app.state::<AppState>();
+            // A running import or export counts as use.
+            if app.state::<Ops>().busy() {
+                state.active();
+                continue;
+            }
             // Changes another computer made, arriving through a synced folder.
             if tick == 0 {
                 let changed = state.open_ids().iter().filter(|id| state.with(id, |v| Ok(v.refresh()?)).unwrap_or(false)).count();
@@ -185,19 +205,14 @@ pub fn watch_idle(app: AppHandle) {
                     let _ = app.emit("changed", ());
                 }
             }
-            // A running import or export counts as use.
-            if app.state::<Ops>().busy() {
-                state.active();
-                continue;
-            }
             let idle = locked(&state.last_active).elapsed();
             let ids: Vec<String> = state
                 .open_ids()
                 .into_iter()
                 .filter(|id| {
                     state
-                        .with(id, |v| Ok(v.catalog.settings.auto_lock_minutes))
-                        .is_ok_and(|m| m > 0 && idle >= Duration::from_secs(u64::from(m) * 60))
+                        .settings(id)
+                        .is_some_and(|s| s.auto_lock_minutes > 0 && idle >= Duration::from_secs(u64::from(s.auto_lock_minutes) * 60))
                 })
                 .collect();
             if !ids.is_empty() {

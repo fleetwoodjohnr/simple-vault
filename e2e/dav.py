@@ -5,6 +5,10 @@ import base64, http.server, threading
 from urllib.parse import quote, unquote
 
 USER, SECRET = "tester", "server password"
+# Cleared by a test to leave uploads unanswered, as a stalled connection would.
+answering = threading.Event()
+answering.set()
+held = threading.Event()
 
 
 def start():
@@ -36,6 +40,9 @@ def start():
             if self.command == "PUT":
                 if parent not in folders:
                     return self.reply(409)
+                if not answering.is_set():
+                    held.set()
+                    answering.wait(120)
                 files[name] = body
                 return self.reply(201)
             if self.command == "GET":

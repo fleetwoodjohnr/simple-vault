@@ -372,11 +372,23 @@ def environment_of(program):
 
 
 env = environment_of(app)
+# Lock while a sync is stuck on the server: the lock screen must not wait for it.
+s.click(labelled("Security Center", "button"))
+s.click("//button[@role='switch'][@aria-label='Lock when the window is minimized']")
+s.wait("//button[@role='switch'][@aria-label='Lock when the window is minimized'][@aria-checked='true']", 15)
+dav.answering.clear()
+s.click(button("Sync now"))
+assert dav.held.wait(60), "the sync never reached the server"
 subprocess.run([app, "--lock-all"], env=env, timeout=30, check=True)
-s.wait(field("Master password"), 30)
+s.wait(field("Master password"), 15)
 assert not s.els(says("Example account"))
+assert not s.els("//*[@role='dialog']"), "the progress box is still over the lock screen"
+s.shot("12a-locked-during-sync")
+dav.answering.set()
+time.sleep(3)  # The cancelled sync lets go of the vault's file lock.
 s.type_into(field("Master password"), NEW_PASSWORD)
 s.click(button("Unlock"))
+s.click(labelled("All Items", "button"), 120)
 s.wait(says("Example account"), 120)
 
 s.click(labelled("Settings", "button"))

@@ -30,7 +30,8 @@ pub trait Remote {
     fn list(&mut self, folder: &str) -> Result<Vec<(String, u64)>>;
     /// Writes the file into `into`, refusing more than `limit` bytes. `false` if there is none.
     fn get(&mut self, name: &str, into: &mut dyn Write, limit: u64) -> Result<bool>;
-    fn put(&mut self, name: &str, from: &Path) -> Result<()>;
+    /// Stores `size` bytes read from `from`, replacing the file if it exists.
+    fn put(&mut self, name: &str, from: &mut dyn Read, size: u64) -> Result<()>;
     /// Succeeds if the file is already gone.
     fn delete(&mut self, name: &str) -> Result<()>;
 }
@@ -43,9 +44,53 @@ pub struct Report {
     pub incomplete: u32,
 }
 
-fn fetch(remote: &mut dyn Remote, name: &str, limit: u64) -> Result<Option<Vec<u8>>> {
+/// A transfer that stops part way once `progress` says to: above all, when the vault is locked.
+struct Watched<'a, T> {
+    inner: T,
+    progress: Progress<'a>,
+}
+
+impl<T> Watched<'_, T> {
+    fn check(&mut self) -> io::Result<()> {
+        if (self.progress)(0) { Ok(()) } else { Err(io::Error::other("cancelled")) }
+    }
+}
+
+impl<T: Read> Read for Watched<'_, T> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.check()?;
+        self.inner.read(buffer)
+    }
+}
+
+impl<T: Write> Write for Watched<'_, T> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.check()?;
+        self.inner.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn stopped(progress: Progress) -> Result<()> {
+    if progress(0) { Ok(()) } else { Err(Error::Cancelled) }
+}
+
+fn fetch(remote: &mut dyn Remote, name: &str, limit: u64, progress: Progress) -> Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
-    Ok(remote.get(name, &mut bytes, limit)?.then_some(bytes))
+    let found = remote.get(name, &mut Watched { inner: &mut bytes, progress: &mut *progress }, limit);
+    stopped(progress)?;
+    Ok(found?.then_some(bytes))
+}
+
+fn upload(remote: &mut dyn Remote, name: &str, path: &Path, progress: Progress) -> Result<()> {
+    let file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let sent = remote.put(name, &mut Watched { inner: file, progress: &mut *progress }, size);
+    stopped(progress)?;
+    sent
 }
 
 /// The remote's header, if it belongs to this vault and this key.
@@ -76,7 +121,9 @@ fn download_object(dir: &Path, remote: &mut dyn Remote, version: &Version, progr
     let (folder, name) = object_name(version);
     // Sealing adds a tag per chunk and a short header: far less than a sixteenth.
     let limit = version.size + version.size / 16 + 4096;
-    if !remote.get(&format!("{folder}/{name}"), out.file(), limit)? {
+    let found = remote.get(&format!("{folder}/{name}"), &mut Watched { inner: out.file(), progress: &mut *progress }, limit);
+    stopped(progress)?;
+    if !found? {
         return Err(Error::NotFound("a file on the remote"));
     }
     out.file().flush()?;
@@ -109,7 +156,7 @@ pub fn sync(vault: &mut Vault, remote: &mut dyn Remote, progress: Progress) -> R
     }
 
     // Nothing is sent or taken until the remote proves to be this vault under this key.
-    let their_bytes = fetch(remote, HEADER_FILE, MAX_HEADER_FILE)?;
+    let their_bytes = fetch(remote, HEADER_FILE, MAX_HEADER_FILE, progress)?;
     let their_header = their_bytes.as_deref().map(|b| verified(b, vault)).transpose()?;
     let listing: Vec<String> = remote.list("catalog")?.into_iter().map(|(n, _)| n).filter(|n| snapshot_generation(n).is_some()).collect();
     // A header is written last, so snapshots without one are an unfinished first upload of
@@ -117,10 +164,11 @@ pub fn sync(vault: &mut Vault, remote: &mut dyn Remote, progress: Progress) -> R
     if their_header.is_none()
         && !listing.is_empty()
         && !listing.iter().any(|n| {
-            fetch(remote, &format!("catalog/{n}"), MAX_SNAPSHOT)
+            fetch(remote, &format!("catalog/{n}"), MAX_SNAPSHOT, progress)
                 .is_ok_and(|b| b.is_some_and(|b| decode_snapshot(vault.master(), &vault.header().vault_id, &b).is_ok()))
         })
     {
+        stopped(progress)?;
         return Err(Error::invalid("that remote folder holds other data; use an empty folder"));
     }
 
@@ -128,7 +176,7 @@ pub fn sync(vault: &mut Vault, remote: &mut dyn Remote, progress: Progress) -> R
     let mine = vault.latest_snapshot()?;
     let mut arrived: Vec<Catalog> = Vec::new();
     for name in listing.iter().filter(|n| !vault.knows(n)).cloned().collect::<Vec<_>>() {
-        let Some(bytes) = fetch(remote, &format!("catalog/{name}"), MAX_SNAPSHOT)? else { continue };
+        let Some(bytes) = fetch(remote, &format!("catalog/{name}"), MAX_SNAPSHOT, progress)? else { continue };
         let Ok(catalog) = decode_snapshot(vault.master(), &vault.header().vault_id, &bytes) else {
             report.incomplete += 1;
             continue;
@@ -181,21 +229,21 @@ pub fn sync(vault: &mut Vault, remote: &mut dyn Remote, progress: Progress) -> R
             let size = fs::metadata(&path)?.len();
             // A different size is a cut-off earlier upload.
             if shards[&folder].get(&name) != Some(&size) {
-                remote.put(&format!("{folder}/{name}"), &path)?;
+                upload(remote, &format!("{folder}/{name}"), &path, progress)?;
                 report.uploaded += 1;
                 if !progress(version.size) {
                     return Err(Error::Cancelled);
                 }
             }
         }
-        remote.put(&format!("catalog/{latest}"), &vault.dir().join("catalog").join(&latest))?;
+        upload(remote, &format!("catalog/{latest}"), &vault.dir().join("catalog").join(&latest), progress)?;
         report.uploaded += 1;
     }
     for name in listing.iter().filter(|n| **n != latest && vault.catalog.ancestors.contains(n)) {
         remote.delete(&format!("catalog/{name}"))?;
     }
     if their_header.is_none_or(|h| vault.header().modified > h.modified) {
-        remote.put(HEADER_FILE, &vault.dir().join(HEADER_FILE))?;
+        upload(remote, HEADER_FILE, &vault.dir().join(HEADER_FILE), progress)?;
         report.uploaded += 1;
     }
     Ok(report)
@@ -206,7 +254,7 @@ pub fn download(remote: &mut dyn Remote, dir: &Path, factors: &Factors, device: 
     if dir.exists() && fs::read_dir(dir)?.next().is_some() {
         return Err(Error::invalid("choose a new or empty folder"));
     }
-    let bytes = fetch(remote, HEADER_FILE, MAX_HEADER_FILE)?.ok_or(Error::NotFound("a vault in that remote folder"))?;
+    let bytes = fetch(remote, HEADER_FILE, MAX_HEADER_FILE, progress)?.ok_or(Error::NotFound("a vault in that remote folder"))?;
     let (header, master) = unlock_header(&bytes, SlotKind::Password, factors)?;
     private_dir(&dir.join("catalog"))?;
     private_dir(&dir.join("objects"))?;
@@ -215,7 +263,7 @@ pub fn download(remote: &mut dyn Remote, dir: &Path, factors: &Factors, device: 
             if snapshot_generation(&name).is_none() {
                 continue;
             }
-            let Some(snapshot) = fetch(remote, &format!("catalog/{name}"), MAX_SNAPSHOT)? else { continue };
+            let Some(snapshot) = fetch(remote, &format!("catalog/{name}"), MAX_SNAPSHOT, progress)? else { continue };
             let Ok(catalog) = decode_snapshot(&master, &header.vault_id, &snapshot) else { continue };
             for version in catalog.versions() {
                 download_object(dir, remote, version, progress)?;

@@ -38,7 +38,7 @@ pub enum Error {
     Invalid(String),
     #[error("{0} was not found")]
     NotFound(&'static str),
-    #[error("this vault is already open in another window or program")]
+    #[error("this vault is in use by another program, or by a sync that has not finished stopping")]
     Busy,
     #[error("cancelled")]
     Cancelled,

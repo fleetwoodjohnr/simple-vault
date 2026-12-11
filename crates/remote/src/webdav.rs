@@ -1,18 +1,17 @@
 //! WebDAV (RFC 4918) with Basic authentication over HTTPS.
 
 use std::collections::HashSet;
-use std::io::Write;
-use std::path::Path;
+use std::io::{Read, Write};
 
 use data_encoding::BASE64;
 use simple_vault_core::model::RemoteConfig;
 use simple_vault_core::sync::{Remote, copy_limited};
 use simple_vault_core::{Result, Zeroizing};
-use ureq::Agent;
 use ureq::http::{Request, request::Builder};
+use ureq::{Agent, SendBody};
 
 use crate::xml::{Part, walk};
-use crate::{Address, decode, encode, open, send, text, unexpected};
+use crate::{Address, decode, encode, send, text, unexpected};
 
 pub struct Webdav {
     agent: Agent,
@@ -41,23 +40,26 @@ impl Webdav {
         }
     }
 
-    /// Creates the folder `name` and those above it, from the configured folder's first part down.
-    fn make_folders(&mut self, name: &str) -> Result<()> {
-        let full = format!("{}/{name}", self.address.path);
-        let mut so_far = String::new();
-        for part in full.split('/').filter(|p| !p.is_empty()) {
-            so_far = format!("{so_far}{part}/");
-            if self.made.contains(&so_far) {
-                continue;
-            }
-            let url = format!("{}/{}", self.address.origin, encode(&so_far, true));
-            let response = send(&self.agent, self.request("MKCOL", &url).body(&b""[..]))?;
-            // 405: it exists. 409/403 higher up (the server's own folders) are not ours to make.
-            if !matches!(response.status, 201 | 405 | 301 | 409 | 200) {
-                return Err(unexpected(response.status));
-            }
-            self.made.insert(so_far.clone());
+    /// Creates the folder at `path` and any missing ones above it. Starting from the bottom
+    /// means folders the server owns, which refuse MKCOL, are left alone.
+    fn make_folder(&mut self, path: &str) -> Result<()> {
+        if path.is_empty() || self.made.contains(path) {
+            return Ok(());
         }
+        let url = format!("{}/{}/", self.address.origin, encode(path, true));
+        let mut parent_made = false;
+        loop {
+            match send(&self.agent, self.request("MKCOL", &url).body(&b""[..]))?.status {
+                // 405 and 301: it exists.
+                200 | 201 | 301 | 405 => break,
+                409 if !parent_made => {
+                    self.make_folder(path.rsplit_once('/').map_or("", |(parent, _)| parent))?;
+                    parent_made = true;
+                }
+                other => return Err(unexpected(other)),
+            }
+        }
+        self.made.insert(path.to_string());
         Ok(())
     }
 }
@@ -101,9 +103,11 @@ impl Remote for Webdav {
         }
     }
 
-    fn put(&mut self, name: &str, from: &Path) -> Result<()> {
-        self.make_folders(name.rsplit_once('/').map_or("", |(folder, _)| folder))?;
-        let response = send(&self.agent, self.request("PUT", &self.url(name)).body(open(from)?))?;
+    fn put(&mut self, name: &str, from: &mut dyn Read, size: u64) -> Result<()> {
+        let full = [self.address.path.as_str(), name].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join("/");
+        self.make_folder(full.rsplit_once('/').map_or("", |(folder, _)| folder))?;
+        let response =
+            send(&self.agent, self.request("PUT", &self.url(name)).header("content-length", size).body(SendBody::from_reader(from)))?;
         match response.status {
             200 | 201 | 204 => Ok(()),
             other => Err(unexpected(other)),

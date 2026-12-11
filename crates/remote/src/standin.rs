@@ -26,20 +26,56 @@ type Shared = Arc<Mutex<Store>>;
 type Answer = fn(&mut Store, &str, &str, &str, Vec<u8>) -> (u16, Vec<u8>);
 
 /// Returns the address of a stand-in server that runs until the test process ends.
-fn serve(answer: Answer, credential: &'static str) -> String {
+/// Method, raw request target and headers (names lower case): may this request go ahead?
+type Check = fn(&str, &str, &[(String, String)]) -> bool;
+
+fn header<'a>(headers: &'a [(String, String)], name: &str) -> &'a str {
+    let mut found = headers.iter().filter(|(n, _)| n == name);
+    let value = found.next().map_or("", |(_, v)| v.as_str());
+    assert!(found.next().is_none(), "{name} sent twice");
+    value
+}
+
+fn basic(_: &str, _: &str, headers: &[(String, String)]) -> bool {
+    // "tester:test-secret"
+    header(headers, "authorization") == "Basic dGVzdGVyOnRlc3Qtc2VjcmV0"
+}
+
+/// Recomputes the signature the way a server does: from what arrived, with the path and query
+/// brought into canonical form and the parameters sorted.
+fn signed(method: &str, target: &str, headers: &[(String, String)]) -> bool {
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let path = encode(&decode(path), true);
+    let mut pairs: Vec<(String, String)> =
+        query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (encode(&decode(k), false), encode(&decode(v), false))).collect();
+    pairs.sort();
+    let query = pairs.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
+    let [host, payload, time] = ["host", "x-amz-content-sha256", "x-amz-date"].map(|n| header(headers, n));
+    let canonical = [("host", host), ("x-amz-content-sha256", payload), ("x-amz-date", time)];
+    let request = s3::Signed { method, path: &path, query: &query, headers: &canonical, payload };
+    let expected = format!(
+        "AWS4-HMAC-SHA256 Credential=tester/{}/us-east-1/s3/aws4_request,SignedHeaders=host;x-amz-content-sha256;x-amz-date,Signature={}",
+        &time[..8],
+        s3::signature(&request, "test-secret", "us-east-1", time)
+    );
+    header(headers, "authorization") == expected
+}
+
+fn serve(answer: Answer, check: Check) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let store = Shared::default();
+    store.lock().unwrap().folders.extend(["dav".to_string(), "dav/files".to_string()]);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let store = store.clone();
-            std::thread::spawn(move || connection(stream, &store, answer, credential));
+            std::thread::spawn(move || connection(stream, &store, answer, check));
         }
     });
     address
 }
 
-fn connection(stream: TcpStream, store: &Shared, answer: Answer, credential: &str) {
+fn connection(stream: TcpStream, store: &Shared, answer: Answer, check: Check) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut writer = stream;
     loop {
@@ -49,27 +85,23 @@ fn connection(stream: TcpStream, store: &Shared, answer: Answer, credential: &st
         }
         let mut parts = line.split_whitespace();
         let (method, target) = (parts.next().unwrap_or_default().to_string(), parts.next().unwrap_or_default().to_string());
-        let (mut length, mut authorized) = (0, false);
+        let mut headers = Vec::new();
         loop {
-            let mut header = String::new();
-            reader.read_line(&mut header).unwrap();
-            let header = header.trim_end();
-            if header.is_empty() {
-                break;
-            }
-            let (name, value) = header.split_once(':').unwrap();
-            match name.to_ascii_lowercase().as_str() {
-                "content-length" => length = value.trim().parse().unwrap(),
-                "authorization" => authorized = value.trim().starts_with(credential),
-                "transfer-encoding" => panic!("uploads must state their length: S3 requires it"),
-                _ => {}
-            }
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let Some((name, value)) = line.trim_end().split_once(':') else { break };
+            headers.push((name.to_ascii_lowercase(), value.trim().to_string()));
         }
+        assert_eq!(header(&headers, "transfer-encoding"), "", "uploads must state their length: S3 requires it");
+        let length = header(&headers, "content-length").parse().unwrap_or(0);
         let mut body = vec![0; length];
         reader.read_exact(&mut body).unwrap();
         let (path, query) = target.split_once('?').unwrap_or((&target, ""));
-        let (status, reply) =
-            if authorized { answer(&mut store.lock().unwrap(), &method, &decode(path), query, body) } else { (401, Vec::new()) };
+        let (status, reply) = if check(&method, &target, &headers) {
+            answer(&mut store.lock().unwrap(), &method, &decode(path), query, body)
+        } else {
+            (401, Vec::new())
+        };
         let head = format!("HTTP/1.1 {status} Answer\r\nContent-Length: {}\r\n\r\n", reply.len());
         if writer.write_all(head.as_bytes()).and_then(|()| writer.write_all(&reply)).is_err() {
             return;
@@ -85,6 +117,8 @@ fn webdav(store: &mut Store, method: &str, path: &str, _query: &str, body: Vec<u
     let name = path.trim_matches('/').to_string();
     let exists = |store: &Store, folder: &str| folder.is_empty() || store.folders.contains(folder);
     match method {
+        // Folders belonging to the server, as above a Nextcloud user's own files.
+        "MKCOL" if name == "dav" || name == "dav/files" => (403, Vec::new()),
         "MKCOL" if store.folders.contains(&name) => (405, Vec::new()),
         "MKCOL" if !exists(store, parent(&name)) => (409, Vec::new()),
         "MKCOL" => {
@@ -192,8 +226,7 @@ fn two_computers(mut config: RemoteConfig, connect: impl Fn(&RemoteConfig) -> Bo
 
 #[test]
 fn webdav_transport() {
-    // "tester:test-secret"
-    let url = serve(webdav, "Basic dGVzdGVyOnRlc3Qtc2VjcmV0");
+    let url = format!("{}/dav/files", serve(webdav, basic));
     let config =
         RemoteConfig { kind: RemoteKind::Webdav, url, username: "tester".into(), secret: "test-secret".into(), ..Default::default() };
     two_computers(config, |c| connect(c).unwrap());
@@ -201,7 +234,7 @@ fn webdav_transport() {
 
 #[test]
 fn s3_transport() {
-    let url = format!("{}/vaults", serve(s3, "AWS4-HMAC-SHA256 Credential=tester/"));
+    let url = format!("{}/vaults", serve(s3, signed));
     let config = RemoteConfig { kind: RemoteKind::S3, url, username: "tester".into(), secret: "test-secret".into(), ..Default::default() };
     // Two names per page, so listings have to be continued.
     two_computers(config, |c| {
