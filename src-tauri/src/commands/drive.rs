@@ -57,8 +57,9 @@ fn access(app: &AppHandle, id: &str) -> Access {
             }
             Ok(())
         }),
-        lost: Box::new(move |name| {
-            crate::notify(&losing, &format!("{name} could not be saved into the vault. Save it again, or close the drive to retry."));
+        // The name stays out of the notification; closing the drive lists it inside the app.
+        lost: Box::new(move |_| {
+            crate::notify(&losing, "A file could not be saved into the vault. Save it again, or close the drive to retry.");
         }),
     }
 }

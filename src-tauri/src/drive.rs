@@ -20,6 +20,7 @@ use linux::Drive;
 use none::Drive;
 
 /// What a drive needs to be writable.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub struct Access {
     /// Runs one change on the vault, or answers "busy" without running it rather than wait.
     #[allow(clippy::type_complexity)]
