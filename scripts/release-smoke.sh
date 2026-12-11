@@ -4,6 +4,8 @@
 # With NEW_VERSION it expects the published release information to offer that version, installs it
 # and checks the result. The AppImage given is copied, not changed.
 # Needs: tauri-driver, WebKitWebDriver, Xvfb, dbus-run-session, python3, ImageMagick.
+# The system WebKitWebDriver must match the WebKit inside the AppImage, so run it on the system
+# the release was built on (.github/workflows/verify-release.yml); a newer one cannot drive it.
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 image=$(realpath "$1")
