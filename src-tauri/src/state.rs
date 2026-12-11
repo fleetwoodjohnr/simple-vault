@@ -124,9 +124,9 @@ impl AppState {
         locked(&self.touched).insert(id.to_string());
     }
 
-    /// Drops a vault's keys. An operation still holding the vault has been told to stop; unless
-    /// `wait`, the keys go as soon as it lets go, without holding up the lock screen.
-    fn close(&self, id: &str, wait: bool) -> bool {
+    /// Drops a vault's keys. An operation still holding the vault has been told to stop; the keys
+    /// go as soon as it lets go, without holding up the lock screen or quitting.
+    fn close(&self, id: &str) -> bool {
         let Some(slot) = locked(&self.open).remove(id) else { return false };
         let touched = locked(&self.touched).remove(id);
         let shut = move |slot: &Mutex<Option<Vault>>| {
@@ -137,7 +137,7 @@ impl AppState {
                 let _ = vault.save();
             }
         };
-        if !wait && matches!(slot.try_lock(), Err(TryLockError::WouldBlock)) {
+        if matches!(slot.try_lock(), Err(TryLockError::WouldBlock)) {
             std::thread::spawn(move || shut(&slot));
         } else {
             shut(&slot);
@@ -152,7 +152,7 @@ pub fn lock(app: &AppHandle, ids: Option<Vec<String>>, reason: &str) {
     let all = ids.is_none();
     app.state::<Ops>().cancel_all();
     let ids = ids.unwrap_or_else(|| state.open_ids());
-    let closed: Vec<String> = ids.into_iter().filter(|id| state.close(id, reason == "exit")).collect();
+    let closed: Vec<String> = ids.into_iter().filter(|id| state.close(id)).collect();
     if all {
         app.state::<Packages>().close_all();
     }
