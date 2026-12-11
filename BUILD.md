@@ -23,6 +23,9 @@ On recent distributions the AppImage tool may need `NO_STRIP=true`.
 cases that must be refused. Both need `tauri-driver`, `WebKitWebDriver`, `Xvfb` and
 `dbus-run-session`, and use a temporary home directory.
 
+`scripts/release-smoke.sh` uses a published AppImage, optionally updating it; run it through the
+"Verify release" workflow, because the driver must match the WebKit inside the AppImage.
+
 ## Releasing
 
 1. Set the version in `Cargo.toml`, `package.json` and both `tauri.conf.json` files; update
@@ -30,7 +33,9 @@ cases that must be refused. Both need `tauri-driver`, `WebKitWebDriver`, `Xvfb` 
 2. Tag `vX.Y.Z` and push the tag. CI builds everything and creates a **draft** release with
    provenance.
 3. On the computer holding the key: `scripts/sign-release.sh vX.Y.Z`. It verifies the checksums
-   and provenance, signs, publishes and updates the beta feed.
+   and provenance, signs, publishes and updates the beta feed. Start the draft's AppImage once
+   before signing it.
+4. Run the "Verify release" workflow with the previous version and `update_to` the new one.
 
 Release information expires after 180 days; renew it with
 `scripts/sign-release.sh --refresh vX.Y.Z`. Until renewed, copies report that they cannot confirm

@@ -22,7 +22,7 @@ another copy of anything you cannot afford to lose.
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
-| Updates | Signed releases. The AppImage updates itself (rehearsed on Linux); Windows and macOS installs are built to, **untested**; system packages only notify |
+| Updates | Signed releases. The AppImage updates itself (checked from 0.1.0 to 0.1.1 as published, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
 
 **Not there yet:** browser extensions, virtual drives, built-in sync, biometrics and security
 keys. See [ROADMAP.md](ROADMAP.md).
@@ -38,7 +38,8 @@ Download from [Releases](https://github.com/fleetwoodjohnr/simple-vault/releases
 | macOS (Intel and Apple silicon) | `.dmg` |
 
 Automated end-to-end tests run on Linux x86_64 only: Fedora (development) and Ubuntu 22.04 (CI).
-No other distribution has been tried. The Arch package and Flatpak bundle are best-effort and
+The published AppImage is also installed, used and updated on Ubuntu 22.04; on Fedora it
+has only been checked to start. No other distribution has been tried. The Arch package and Flatpak bundle are best-effort and
 untested. Windows and macOS builds are compiled and unit-tested by CI and have **never been run
 by a person**. There are no code-signing certificates: Windows and macOS will warn that the
 publisher is unknown.
