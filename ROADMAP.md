@@ -10,7 +10,7 @@ Planned, none of it in the current release:
   program start (the app would not run without Dokan installed), does not build for ARM64 and
   rests on old, lightly maintained dependencies. It needs a binding that loads the library only
   when a drive is opened, and a Windows computer with the Dokan driver to test it on.
-- Browser extension: try it in Chrome, Edge, Brave and Firefox; support Windows and macOS; store listings (a store gives the extension a new ID, which the app and the host manifests must then also accept).
+- Browser extension: try it in Chrome, Edge, Brave (including the Flatpak) and Firefox; support Windows and macOS; store listings (a store gives the extension a new ID, which the app and the host manifests must then also accept).
 - Try WebDAV and S3 sync against hosted services; reclaim space on them.
 - Longer fuzzing runs; more hardware and distributions.
 - A tray icon in the Flatpak (its runtime has no appindicator library).

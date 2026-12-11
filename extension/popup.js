@@ -86,7 +86,8 @@ async function connect() {
 
 async function start(pairNow) {
   if (pairNow) {
-    await api.runtime.sendMessage({ type: 'pair' })
+    // Brave hides from the user agent and from service workers, so only a page can say it is Brave.
+    await api.runtime.sendMessage({ type: 'pair', brave: !!(await navigator.brave?.isBrave?.()) })
     await new Promise((r) => setTimeout(r, 100))
   }
   const { token } = await api.storage.local.get('token')

@@ -10,7 +10,7 @@ use simple_vault_shell::picks::{Picks, from_args};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, WindowEvent};
 
 fn receive(app: &AppHandle, args: Vec<String>, cwd: &std::path::Path) {
-    if app.state::<Picks>().push_incoming(from_args(args, cwd)) {
+    if app.state::<Picks>().push_incoming(from_args(args, cwd), false) {
         let _ = app.emit("incoming", ());
     }
 }

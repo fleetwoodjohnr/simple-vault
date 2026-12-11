@@ -18,7 +18,7 @@ export function applyTheme(pref: ThemePref) {
   localStorage.setItem(KEY, pref)
   const dark = pref === 'dark' || (pref === 'system' && matchMedia(DARK).matches)
   document.documentElement.classList.toggle('dark', dark)
-  set({ dark })
+  set({ theme: pref, dark })
 }
 
 export function startTheme() {

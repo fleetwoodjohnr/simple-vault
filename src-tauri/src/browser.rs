@@ -28,6 +28,11 @@ const HOST_NAME: &str = "dev.simplevault.browser";
 const MAX_REQUEST: usize = 64 * 1024;
 /// Browsers refuse larger answers from a host.
 const MAX_ANSWER: usize = 1024 * 1024;
+/// An origin is a short address.
+const MAX_ORIGIN: usize = 256;
+/// The program a browser in a Flatpak sandbox starts instead of this one: it cannot run this
+/// program (its libraries are not in the sandbox) or see the app's socket. See `relay.rs`.
+const RELAY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/relay"));
 
 #[derive(Deserialize)]
 struct Message {
@@ -203,6 +208,13 @@ fn write_frame(to: &mut impl Write, body: &[u8]) -> io::Result<()> {
     to.flush()
 }
 
+/// Whatever the extension says about itself, the browser's word on who is asking is what counts.
+fn with_origin(request: &[u8], origin: &str) -> io::Result<Zeroizing<Vec<u8>>> {
+    let mut message: Value = serde_json::from_slice(request)?;
+    message.as_object_mut().ok_or_else(|| io::Error::other("not an object"))?.insert("origin".into(), json!(origin));
+    Ok(Zeroizing::new(serde_json::to_vec(&message)?))
+}
+
 pub fn socket_path(paths: &AppPaths) -> PathBuf {
     let isolated = paths.portable || std::env::var_os("SIMPLE_VAULT_HOME").is_some();
     match std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !isolated && Path::new(d).is_absolute()) {
@@ -230,11 +242,8 @@ pub fn host(paths: &AppPaths, origin: &str) {
     let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
     while let Ok(request) = read_frame(&mut input, MAX_REQUEST) {
         let forward = || -> io::Result<Zeroizing<Vec<u8>>> {
-            let mut message: Value = serde_json::from_slice(&request)?;
-            // Whatever the extension says about itself, the browser's word is what counts.
-            message.as_object_mut().ok_or_else(|| io::Error::other("not an object"))?.insert("origin".into(), json!(origin));
             let mut app = UnixStream::connect(socket_path(paths))?;
-            write_frame(&mut app, &serde_json::to_vec(&message)?)?;
+            write_frame(&mut app, &with_origin(&request, origin)?)?;
             read_frame(&mut app, MAX_ANSWER)
         };
         let reply = forward().unwrap_or_else(|_| {
@@ -268,9 +277,15 @@ mod server {
 
     #[derive(Default)]
     pub struct Server {
-        running: Mutex<Option<Arc<AtomicBool>>>,
+        running: Mutex<Option<Running>>,
         /// The connection request waiting for the person's answer.
         asking: Mutex<Option<mpsc::Sender<bool>>>,
+    }
+
+    struct Running {
+        stop: Arc<AtomicBool>,
+        /// Every socket being listened on.
+        sockets: Vec<PathBuf>,
     }
 
     impl Server {
@@ -299,10 +314,20 @@ mod server {
         allowed
     }
 
-    fn serve(app: &AppHandle, mut stream: UnixStream) {
+    fn relayed_request(stream: &mut UnixStream) -> Option<Zeroizing<Vec<u8>>> {
+        let origin = read_frame(stream, MAX_ORIGIN).ok()?;
+        let request = read_frame(stream, MAX_REQUEST).ok()?;
+        with_origin(&request, std::str::from_utf8(&origin).ok()?).ok()
+    }
+
+    /// `relayed`: the caller is a sandbox relay, which sends the browser's origin as a frame of
+    /// its own, ahead of the request, instead of putting it inside.
+    fn serve(app: &AppHandle, mut stream: UnixStream, relayed: bool) {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-        let Ok(request) = read_frame(&mut stream, MAX_REQUEST) else { return };
+        let Some(request) = (if relayed { relayed_request(&mut stream) } else { read_frame(&mut stream, MAX_REQUEST).ok() }) else {
+            return;
+        };
         let changed = || {
             let _ = app.emit("changed", ());
         };
@@ -310,43 +335,58 @@ mod server {
         let _ = write_frame(&mut stream, &reply);
     }
 
-    pub fn start(app: &AppHandle) -> io::Result<()> {
-        let server = app.state::<Server>();
-        let mut running = locked(&server.running);
-        if running.is_some() {
-            return Ok(());
-        }
-        let path = socket_path(&app.state::<AppState>().paths);
+    fn listen(app: &AppHandle, path: &Path, relayed: bool, stop: &Arc<AtomicBool>) -> io::Result<()> {
         // Owner-only, and refused if someone else made it: that is what keeps others out.
         private_dir(path.parent().ok_or_else(|| io::Error::other("no folder for the socket"))?)?;
         // Left over from a crash; only one copy of the app runs.
-        let _ = std::fs::remove_file(&path);
-        let listener = UnixListener::bind(&path)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-        let stop = Arc::new(AtomicBool::new(false));
-        *running = Some(stop.clone());
-        let app = app.clone();
+        let _ = std::fs::remove_file(path);
+        let listener = UnixListener::bind(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        let (app, stop) = (app.clone(), stop.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 if stop.load(Ordering::SeqCst) {
                     break;
                 }
                 let app = app.clone();
-                std::thread::spawn(move || serve(&app, stream));
+                std::thread::spawn(move || serve(&app, stream, relayed));
             }
         });
+        Ok(())
+    }
+
+    /// Starts listening, and again picks up any sandboxed browser installed since.
+    pub fn start(app: &AppHandle, home: &Path) -> io::Result<()> {
+        let server = app.state::<Server>();
+        let mut running = locked(&server.running);
+        if running.is_none() {
+            let stop = Arc::new(AtomicBool::new(false));
+            let path = socket_path(&app.state::<AppState>().paths);
+            listen(app, &path, false, &stop)?;
+            *running = Some(Running { stop, sockets: vec![path] });
+        }
+        let Some(running) = running.as_mut() else { return Ok(()) };
+        for sandbox in sandboxes(home) {
+            let path = sandbox.join("browser.sock");
+            // A failure here (a home folder so long that the path cannot be a socket's, say)
+            // costs only that browser; the others still work.
+            if !running.sockets.contains(&path) && listen(app, &path, true, &running.stop).is_ok() {
+                running.sockets.push(path);
+            }
+        }
         Ok(())
     }
 
     pub fn stop(app: &AppHandle) {
         let server = app.state::<Server>();
         server.answer_pairing(false);
-        let Some(stop) = locked(&server.running).take() else { return };
-        stop.store(true, Ordering::SeqCst);
-        let path = socket_path(&app.state::<AppState>().paths);
-        // Wakes the accept loop so that it ends.
-        let _ = UnixStream::connect(&path);
-        let _ = std::fs::remove_file(&path);
+        let Some(running) = locked(&server.running).take() else { return };
+        running.stop.store(true, Ordering::SeqCst);
+        for path in running.sockets {
+            // Wakes the accept loop so that it ends.
+            let _ = UnixStream::connect(&path);
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }
 
@@ -355,42 +395,123 @@ pub use server::{Server, start, stop};
 
 // ---------- telling browsers where the host is ----------
 
-/// Name, whether it is Firefox, the folder that shows the browser is there, and where its host
-/// manifests go.
-fn browsers(config: &Path, home: &Path) -> [(&'static str, bool, PathBuf, PathBuf); 5] {
-    let chromium = |name, folder: &str| (name, false, config.join(folder), config.join(folder).join("NativeMessagingHosts"));
-    [
-        chromium("Chromium", "chromium"),
-        chromium("Chrome", "google-chrome"),
-        chromium("Brave", "BraveSoftware/Brave-Browser"),
-        chromium("Edge", "microsoft-edge"),
-        ("Firefox", true, home.join(".mozilla"), home.join(".mozilla/native-messaging-hosts")),
-    ]
+struct Target {
+    name: &'static str,
+    firefox: bool,
+    /// Exists when the browser is installed.
+    present: PathBuf,
+    /// Where its host manifests go.
+    manifests: PathBuf,
+    /// For a browser in a Flatpak sandbox: the one folder of ours that it can see. It holds the
+    /// relay and the socket.
+    sandbox: Option<PathBuf>,
+}
+
+/// Name, application ID and the browser's folder under `config`.
+const FLATPAKS: [(&str, &str, &str); 4] = [
+    ("Chromium (Flatpak)", "org.chromium.Chromium", "chromium"),
+    ("Chrome (Flatpak)", "com.google.Chrome", "google-chrome"),
+    ("Brave (Flatpak)", "com.brave.Browser", "BraveSoftware/Brave-Browser"),
+    ("Edge (Flatpak)", "com.microsoft.Edge", "microsoft-edge"),
+];
+
+fn browsers(config: &Path, home: &Path) -> Vec<Target> {
+    let native = |name, folder: &str| Target {
+        name,
+        firefox: false,
+        present: config.join(folder),
+        manifests: config.join(folder).join("NativeMessagingHosts"),
+        sandbox: None,
+    };
+    let flatpak = |(name, id, folder): (&'static str, &str, &str)| {
+        let app = home.join(".var/app").join(id);
+        let config = app.join("config").join(folder);
+        Target {
+            name,
+            firefox: false,
+            present: config.clone(),
+            manifests: config.join("NativeMessagingHosts"),
+            sandbox: Some(app.join("data/simple-vault")),
+        }
+    };
+    let mut all = vec![
+        native("Chromium", "chromium"),
+        native("Chrome", "google-chrome"),
+        native("Brave", "BraveSoftware/Brave-Browser"),
+        native("Brave Beta", "BraveSoftware/Brave-Browser-Beta"),
+        native("Brave Nightly", "BraveSoftware/Brave-Browser-Nightly"),
+        native("Edge", "microsoft-edge"),
+        Target {
+            name: "Firefox",
+            firefox: true,
+            present: home.join(".mozilla"),
+            manifests: home.join(".mozilla/native-messaging-hosts"),
+            sandbox: None,
+        },
+    ];
+    all.extend(FLATPAKS.map(flatpak));
+    all
+}
+
+/// The folders of sandboxed browsers that are installed.
+fn sandboxes(home: &Path) -> Vec<PathBuf> {
+    browsers(Path::new(""), home).into_iter().filter(|b| b.present.is_dir()).filter_map(|b| b.sandbox).collect()
+}
+
+/// Puts the relay where a sandboxed browser can run it, and returns where. Replaced by renaming,
+/// because a browser may be running the old one.
+#[cfg(unix)]
+fn install_relay(sandbox: &Path) -> io::Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let relay = sandbox.join("relay");
+    if std::fs::read(&relay).is_ok_and(|current| current == RELAY) {
+        return Ok(relay);
+    }
+    simple_vault_core::paths::private_dir(sandbox)?;
+    let temporary = sandbox.join("relay.new");
+    std::fs::write(&temporary, RELAY)?;
+    std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o700))?;
+    std::fs::rename(&temporary, &relay)?;
+    Ok(relay)
+}
+
+#[cfg(not(unix))]
+fn install_relay(_: &Path) -> io::Result<PathBuf> {
+    Err(io::Error::other("not available here"))
 }
 
 /// Writes the host manifest for every installed browser and returns their names.
 pub fn register(config: &Path, home: &Path, program: &Path) -> io::Result<Vec<&'static str>> {
     let mut done = Vec::new();
-    for (name, firefox, present, folder) in browsers(config, home) {
-        if !present.is_dir() {
+    for browser in browsers(config, home) {
+        if !browser.present.is_dir() {
             continue;
         }
-        let mut manifest = json!({ "name": HOST_NAME, "description": "Simple Vault", "path": program, "type": "stdio" });
-        if firefox {
+        let path = match &browser.sandbox {
+            Some(sandbox) => install_relay(sandbox)?,
+            None => program.to_path_buf(),
+        };
+        let mut manifest = json!({ "name": HOST_NAME, "description": "Simple Vault", "path": path, "type": "stdio" });
+        if browser.firefox {
             manifest["allowed_extensions"] = json!([FIREFOX_ID]);
         } else {
             manifest["allowed_origins"] = json!([CHROMIUM_ORIGIN]);
         }
-        std::fs::create_dir_all(&folder)?;
-        std::fs::write(folder.join(format!("{HOST_NAME}.json")), serde_json::to_vec_pretty(&manifest)?)?;
-        done.push(name);
+        std::fs::create_dir_all(&browser.manifests)?;
+        std::fs::write(browser.manifests.join(format!("{HOST_NAME}.json")), serde_json::to_vec_pretty(&manifest)?)?;
+        done.push(browser.name);
     }
     Ok(done)
 }
 
 pub fn unregister(config: &Path, home: &Path) {
-    for (.., folder) in browsers(config, home) {
-        let _ = std::fs::remove_file(folder.join(format!("{HOST_NAME}.json")));
+    for browser in browsers(config, home) {
+        let _ = std::fs::remove_file(browser.manifests.join(format!("{HOST_NAME}.json")));
+        if let Some(sandbox) = browser.sandbox {
+            let _ = std::fs::remove_file(sandbox.join("relay"));
+            // Only if nothing else is in it.
+            let _ = std::fs::remove_dir(sandbox);
+        }
     }
 }
 
@@ -490,5 +611,68 @@ mod tests {
         assert_eq!(caller(&args(&["/x/dev.simplevault.browser.json", FIREFOX_ID])), Some(FIREFOX_ID));
         assert_eq!(caller(&args(&["--lock-all"])), None);
         assert_eq!(caller(&args(&["/home/me/file.svpack"])), None);
+    }
+
+    #[test]
+    fn a_browser_in_a_flatpak_gets_the_relay_and_its_own_socket_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let (config, home) = (tmp.path().join("config"), tmp.path().join("home"));
+        let app = home.join(".var/app/com.brave.Browser");
+        std::fs::create_dir_all(app.join("config/BraveSoftware/Brave-Browser")).unwrap();
+        assert_eq!(sandboxes(&home), [app.join("data/simple-vault")]);
+        assert_eq!(register(&config, &home, Path::new("/usr/bin/simple-vault")).unwrap(), ["Brave (Flatpak)"]);
+        let relay = app.join("data/simple-vault/relay");
+        let manifest =
+            std::fs::read_to_string(app.join("config/BraveSoftware/Brave-Browser/NativeMessagingHosts/dev.simplevault.browser.json"))
+                .unwrap();
+        assert!(manifest.contains(relay.to_str().unwrap()), "the sandbox cannot run the app itself");
+        assert_eq!(std::fs::read(&relay).unwrap(), RELAY);
+        assert_eq!(std::fs::metadata(&relay).unwrap().permissions().mode() & 0o777, 0o700);
+        assert!(!config.exists(), "nothing for browsers that are not there");
+        unregister(&config, &home);
+        assert!(!relay.exists());
+        assert!(!app.join("data/simple-vault").exists());
+    }
+
+    #[test]
+    fn the_relay_speaks_the_apps_framing_over_the_socket_beside_it() {
+        use std::os::unix::net::UnixListener;
+        use std::process::{Command, Stdio};
+        let tmp = tempfile::tempdir().unwrap();
+        let relay = install_relay(tmp.path()).unwrap();
+        let listener = UnixListener::bind(tmp.path().join("browser.sock")).unwrap();
+        let app = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let origin = read_frame(&mut stream, MAX_ORIGIN).unwrap();
+            let request = read_frame(&mut stream, MAX_REQUEST).unwrap();
+            write_frame(&mut stream, br#"{"ok":true}"#).unwrap();
+            (origin.to_vec(), request.to_vec())
+        });
+        let mut child = Command::new(relay).arg(CHROMIUM_ORIGIN).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        write_frame(&mut child.stdin.take().unwrap(), b"{}").unwrap();
+        let mut output = child.stdout.take().unwrap();
+        assert_eq!(read_frame(&mut output, MAX_ANSWER).unwrap().as_slice(), br#"{"ok":true}"#);
+        assert_eq!(app.join().unwrap(), (CHROMIUM_ORIGIN.as_bytes().to_vec(), b"{}".to_vec()));
+        // With no app listening it answers for it, as the browser would otherwise see nothing.
+        drop(output);
+        let _ = child.wait();
+        std::fs::remove_file(tmp.path().join("browser.sock")).unwrap();
+        let mut child = Command::new(tmp.path().join("relay")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        write_frame(&mut child.stdin.take().unwrap(), b"{}").unwrap();
+        let answer = read_frame(&mut child.stdout.take().unwrap(), MAX_ANSWER).unwrap();
+        assert!(String::from_utf8_lossy(&answer).contains("not-running"));
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn the_relay_hands_the_origin_over_as_a_frame_of_its_own() {
+        let mut framed = Vec::new();
+        write_frame(&mut framed, br#"{"type":"matches","url":"https://a/","origin":"chrome-extension://liar/"}"#).unwrap();
+        let body = read_frame(&mut &framed[..], MAX_REQUEST).unwrap();
+        let said: Value = serde_json::from_slice(&with_origin(&body, CHROMIUM_ORIGIN).unwrap()).unwrap();
+        assert_eq!(said["origin"], CHROMIUM_ORIGIN, "the browser's word wins over the extension's");
+        assert_eq!(said["type"], "matches");
+        assert!(with_origin(b"[]", CHROMIUM_ORIGIN).is_err());
     }
 }

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { listen } from '@tauri-apps/api/event'
 import { api, errorMessage, isCmdError } from '../lib/ipc'
 import type { Auth, Info, NodeInfo, Overview, Picked, Summary, Template, Ui, UpdateStatus, VaultStatus } from '../lib/types'
+import type { ThemePref } from './theme'
 
 export type Page =
   | 'dashboard' | 'all' | 'passwords' | 'files' | 'folders' | 'notes' | 'cards' | 'identities' | 'ssh' | 'api' | 'otp'
@@ -37,6 +38,7 @@ interface State {
   nodes: NodeInfo[]
   templates: Template[]
   overview: Overview | null
+  theme: ThemePref
   dark: boolean
   accent: string
   toasts: Toast[]
@@ -67,6 +69,7 @@ export const useApp = create<State>(() => ({
   nodes: [],
   templates: [],
   overview: null,
+  theme: 'system',
   dark: false,
   accent: 'emerald',
   toasts: [],
@@ -234,7 +237,11 @@ export async function startEvents() {
 /** A file the system asked us to open. */
 export async function openIncoming(picked: Picked) {
   const name = picked.names[0]?.toLowerCase() ?? ''
-  if (/\.(svpack|svfile)(\.\d{3})?$/.test(name)) set({ pkg: picked })
+  if (picked.to_vault) {
+    // The Files page adds it, once the vault is unlocked if it is not.
+    if (get().info?.vaults.length === 0) toast('Create a vault first, then send the file again.', 'error')
+    else set({ page: 'files', dropped: picked })
+  } else if (/\.(svpack|svfile)(\.\d{3})?$/.test(name)) set({ pkg: picked })
   else if (name.endsWith('.svault')) {
     const id = await run(() => api.vaultAdd(picked.token))
     if (id) await selectVault(id)

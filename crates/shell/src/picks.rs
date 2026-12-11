@@ -26,6 +26,8 @@ pub struct Picked {
     pub paths: Vec<String>,
     /// Whether the first entry is a folder.
     pub folder: bool,
+    /// Sent by another program to be saved in a vault (`--to-vault`), not to be asked about.
+    pub to_vault: bool,
 }
 
 impl Picks {
@@ -38,6 +40,7 @@ impl Picks {
             names: paths.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into())).collect(),
             paths: paths.iter().map(|p| p.display().to_string()).collect(),
             folder: paths.first().is_some_and(|p| p.is_dir()),
+            to_vault: false,
         };
         g.1.insert(token, paths);
         picked
@@ -52,11 +55,11 @@ impl Picks {
     }
 
     /// Queues files to be offered to the window.
-    pub fn push_incoming(&self, paths: Vec<PathBuf>) -> bool {
+    pub fn push_incoming(&self, paths: Vec<PathBuf>, to_vault: bool) -> bool {
         if paths.is_empty() {
             return false;
         }
-        let picked = self.add(paths);
+        let picked = Picked { to_vault, ..self.add(paths) };
         locked(&self.incoming).push(picked);
         true
     }

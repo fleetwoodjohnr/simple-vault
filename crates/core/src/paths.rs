@@ -22,6 +22,20 @@ pub struct AppPaths {
     pub portable: bool,
 }
 
+/// This program's file: for an AppImage, the image itself rather than its temporary mount.
+pub fn program() -> io::Result<PathBuf> {
+    Ok(choose_program(std::env::current_exe()?, std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")))
+}
+
+/// `APPIMAGE` counts only when this program runs from that image's mount (`APPDIR`): another
+/// AppImage that started this program leaves its own behind, and it is not this program.
+fn choose_program(exe: PathBuf, appdir: Option<std::ffi::OsString>, appimage: Option<std::ffi::OsString>) -> PathBuf {
+    match (appdir, appimage) {
+        (Some(dir), Some(image)) if exe.starts_with(&dir) => image.into(),
+        _ => exe,
+    }
+}
+
 impl AppPaths {
     pub fn from_env() -> io::Result<Self> {
         if let Some(root) = std::env::var_os("SIMPLE_VAULT_HOME") {
@@ -32,7 +46,7 @@ impl AppPaths {
             return Ok(Self::under(root));
         }
         // An AppImage runs from a temporary mount; the marker sits next to the image itself.
-        let program = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
+        let program = program().ok();
         if let Some(dir) = program.as_deref().and_then(Path::parent)
             && dir.join("simple-vault.portable").is_file()
         {
@@ -181,5 +195,20 @@ mod tests {
         drop(half);
         assert_eq!(fs::read(&f).unwrap(), b"two");
         assert_eq!(fs::read_dir(&paths.data).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn an_appimage_counts_only_when_this_program_runs_from_it() {
+        let image = || Some("/home/me/Simple-Vault.AppImage".into());
+        let mounted = PathBuf::from("/tmp/.mount_SimpleV/usr/bin/simple-vault");
+        assert_eq!(
+            choose_program(mounted.clone(), Some("/tmp/.mount_SimpleV".into()), image()),
+            PathBuf::from("/home/me/Simple-Vault.AppImage")
+        );
+        // Started by another AppImage, whose variables it inherited.
+        let installed = PathBuf::from("/usr/bin/simple-vault");
+        assert_eq!(choose_program(installed.clone(), Some("/tmp/.mount_SimpleC".into()), image()), installed);
+        assert_eq!(choose_program(installed.clone(), None, image()), installed);
+        assert_eq!(choose_program(mounted.clone(), None, None), mounted);
     }
 }

@@ -123,7 +123,28 @@ const COMMANDS: &[&str] = &[
 /// The webview gets no shell, fs, http, opener or dialog access: files are picked by the backend.
 const CORE_PERMISSIONS: &[&str] = &["core:event:default"];
 
+/// Builds `relay.rs` (see `browser.rs`) with the compiler that is building this, on its own so that
+/// it needs none of the app's libraries. Empty where there is nothing to relay (not Linux).
+fn relay() {
+    println!("cargo:rerun-if-changed=relay.rs");
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("relay");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
+        std::fs::write(&out, []).expect("write empty relay");
+        return;
+    }
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let target = std::env::var("TARGET").expect("TARGET");
+    let status = std::process::Command::new(rustc)
+        .args(["--edition", "2021", "-C", "opt-level=s", "-C", "strip=symbols", "--target", &target, "-o"])
+        .arg(&out)
+        .arg("relay.rs")
+        .status()
+        .expect("run rustc for the relay");
+    assert!(status.success(), "the relay did not build");
+}
+
 fn main() {
+    relay();
     let permissions: Vec<String> =
         CORE_PERMISSIONS.iter().map(|p| p.to_string()).chain(COMMANDS.iter().map(|c| format!("allow-{}", c.replace('_', "-")))).collect();
     let capability = serde_json::json!({

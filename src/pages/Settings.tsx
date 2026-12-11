@@ -10,13 +10,13 @@ import { PAGES } from '../app/pages'
 import { Card, Page, Row } from '../app/shared'
 import { askAuth, checkForUpdates, installUpdate, mutate, run, setUi, toast, useApp } from '../app/store'
 import { ACCENTS } from '../app/accents'
-import { applyAccent, applyTheme, storedTheme, type ThemePref } from '../app/theme'
+import { applyAccent, applyTheme, type ThemePref } from '../app/theme'
 
 export function SettingsPage() {
   const info = useApp((s) => s.info)!
   const update = useApp((s) => s.update)
   const accent = useApp((s) => s.accent)
-  const [theme, setTheme] = useState(storedTheme())
+  const theme = useApp((s) => s.theme)
   const [recording, setRecording] = useState<string | null>(null)
   const [integrated, setIntegrated] = useState<boolean | null>(null)
   useEffect(() => {
@@ -45,10 +45,7 @@ export function SettingsPage() {
                 { value: 'dark', label: 'Dark' },
                 { value: 'system', label: 'System' },
               ]}
-              onChange={(t) => {
-                setTheme(t)
-                applyTheme(t)
-              }}
+              onChange={applyTheme}
             />
           </Row>
           <Row title="Colour">
@@ -290,7 +287,7 @@ function BrowserCard() {
         {status.available && <Switch label="Browser integration" checked={status.enabled} onChange={(on) => void turn(on)} />}
       </Row>
       {status.enabled && (
-        <Row title="Browsers found" hint="Browsers installed as Flatpak or Snap cannot reach the app.">
+        <Row title="Browsers found" hint="Browsers installed as Snap cannot reach the app.">
           <span className="text-[13px] text-text-2">{status.browsers.join(', ') || 'None'}</span>
         </Row>
       )}

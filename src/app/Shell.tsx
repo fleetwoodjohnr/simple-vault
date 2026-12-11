@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ChevronsUpDown, Lock, LockOpen, Palette, PanelLeft, Plus, Search } from 'lucide-react'
+import { ChevronsUpDown, Lock, LockOpen, Monitor, Moon, Palette, PanelLeft, Plus, Search, Sun } from 'lucide-react'
 import { api } from '../lib/ipc'
 import { ACCENTS } from './accents'
-import { applyAccent } from './theme'
+import { applyAccent, applyTheme, type ThemePref } from './theme'
 import { IconBtn, Menu, MenuContent, MenuItem, MenuSep, MenuTrigger, Tip, cx } from '../ui'
 import { Dashboard } from '../pages/Dashboard'
 import { Encrypt } from '../pages/Encrypt'
@@ -17,6 +17,12 @@ import { Logo } from './Logo'
 import { PAGES } from './pages'
 import { currentVault, go, mutate, run, selectVault, set, useApp, type Page } from './store'
 import { Unlock } from './Unlock'
+
+const THEMES: { id: ThemePref; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Light', icon: Sun },
+  { id: 'dark', label: 'Dark', icon: Moon },
+  { id: 'system', label: 'System', icon: Monitor },
+]
 
 /** Pages that work without an unlocked vault. */
 const OPEN_PAGES: Page[] = ['vaults', 'encrypt', 'settings']
@@ -46,6 +52,8 @@ export function Shell() {
   const vaultId = useApp((s) => s.vault)
   const page = useApp((s) => s.page)
   const accent = useApp((s) => s.accent)
+  const theme = useApp((s) => s.theme)
+  const ThemeIcon = THEMES.find((t) => t.id === theme)?.icon ?? Monitor
   const pkg = useApp((s) => s.pkg)
   const update = useApp((s) => !!s.update?.version)
   const vault = currentVault()
@@ -127,6 +135,21 @@ export function Shell() {
                 <MenuItem key={a.id} icon={<span className="size-3.5 rounded-full" style={{ background: a.color }} />} onSelect={() => applyAccent(a.id)}>
                   {a.label}
                   {accent === a.id ? ' ✓' : ''}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+          <Menu>
+            <MenuTrigger asChild>
+              <IconBtn label="Theme">
+                <ThemeIcon className="size-4" />
+              </IconBtn>
+            </MenuTrigger>
+            <MenuContent>
+              {THEMES.map((t) => (
+                <MenuItem key={t.id} icon={<t.icon className="size-3.5" />} onSelect={() => applyTheme(t.id)}>
+                  {t.label}
+                  {theme === t.id ? ' ✓' : ''}
                 </MenuItem>
               ))}
             </MenuContent>

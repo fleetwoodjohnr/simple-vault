@@ -169,7 +169,14 @@ export interface Report {
   unreferenced: string[]
 }
 
-export interface Picked { token: number; names: string[]; paths: string[]; folder: boolean }
+export interface Picked {
+  token: number
+  names: string[]
+  paths: string[]
+  folder: boolean
+  /** Sent by another program to be saved in a vault. */
+  to_vault: boolean
+}
 export interface PackagePeek { cipher: string; kdf: Kdf | null; keyfile: boolean; single_file: boolean }
 export interface PackageEntry { index: number; path: string; dir: boolean; size: number; mtime: number }
 export interface OpenedPackage { handle: number; entries: PackageEntry[]; cipher: string; compressed: boolean }

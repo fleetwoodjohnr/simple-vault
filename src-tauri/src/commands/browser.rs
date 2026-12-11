@@ -7,8 +7,9 @@ use super::vaults::Reauth;
 use crate::browser::{self, Status};
 use crate::state::AppState;
 
-/// Browsers installed as Flatpak or Snap cannot start programs outside their sandbox, and a
-/// Flatpak of this app cannot be started by them.
+/// Browsers installed as Snap cannot start programs outside their sandbox, and neither can a
+/// Flatpak of this app be started by a browser. (A browser in a Flatpak runs a relay of ours that
+/// is placed in its own folders.)
 fn available() -> bool {
     cfg!(target_os = "linux") && !std::path::Path::new("/.flatpak-info").exists()
 }
@@ -24,11 +25,10 @@ pub fn apply(app: &AppHandle) -> CmdResult<Vec<&'static str>> {
     if !available() || !app.state::<AppState>().config().browser.enabled {
         return Ok(Vec::new());
     }
-    #[cfg(target_os = "linux")]
-    browser::start(app)?;
     let (config, home) = folders(app)?;
-    let program = std::env::var_os("APPIMAGE").map(Into::into).map_or_else(std::env::current_exe, Ok)?;
-    Ok(browser::register(&config, &home, &program)?)
+    #[cfg(target_os = "linux")]
+    browser::start(app, &home)?;
+    Ok(browser::register(&config, &home, &simple_vault_core::paths::program()?)?)
 }
 
 #[tauri::command]

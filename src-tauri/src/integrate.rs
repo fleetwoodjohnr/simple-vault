@@ -5,15 +5,6 @@
 #[cfg(any(target_os = "linux", windows))]
 const LABEL: &str = "Encrypt with Simple Vault";
 
-/// The program the menu should start: the AppImage itself rather than its temporary mount.
-#[cfg(any(target_os = "linux", windows))]
-fn program() -> std::io::Result<std::path::PathBuf> {
-    match std::env::var_os("APPIMAGE") {
-        Some(image) => Ok(image.into()),
-        None => std::env::current_exe(),
-    }
-}
-
 #[cfg(target_os = "linux")]
 mod platform {
     use std::fs;
@@ -21,7 +12,9 @@ mod platform {
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
 
-    use super::{LABEL, program};
+    use simple_vault_core::paths::program;
+
+    use super::LABEL;
 
     fn files(data: &Path) -> [PathBuf; 3] {
         [
@@ -114,7 +107,9 @@ mod platform {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
-    use super::{LABEL, program};
+    use simple_vault_core::paths::program;
+
+    use super::LABEL;
 
     const KEYS: [&str; 2] = [r"HKCU\Software\Classes\*\shell\SimpleVault", r"HKCU\Software\Classes\Directory\shell\SimpleVault"];
 

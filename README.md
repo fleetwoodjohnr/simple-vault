@@ -23,7 +23,7 @@ the rest.
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested against rclone’s WebDAV and S3 servers on one computer, **not against any hosted service**. A folder synced by another program also works |
 | Security keys | **Experimental, never used with a real key.** A FIDO2 key with a PIN (`hmac-secret`) as an extra way to unlock; the master password keeps working. Linux only, not in the Flatpak |
-| Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak or Snap cannot use it. Not in any extension store |
+| Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) are served through a small relay program the app places in the browser's own data folder; the relay is tested inside Brave's Flatpak sandbox, talking to the app; **pairing the extension there has not been tried yet**. Snap browsers cannot use it. Not in any extension store |
 | Drive | Show a vault’s files as a drive in your file manager, read-only or allowing saves of up to 256 MB a file (Linux with `fuse3`; not in the Flatpak). Closed by lock, sleep and screen lock; locking discards unsaved changes. Tried with ordinary file operations, **not with particular editors**; some editors’ backup-style saving leaves a file’s earlier versions in the Trash |
 | Windows Hello | **Experimental, never run on a computer with Hello.** An extra way to unlock on that computer; the master password keeps working. Windows only |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
@@ -55,7 +55,9 @@ publisher is unknown.
 
 ### Browser extension
 
-1. Download `Simple-Vault-extension_<version>.zip` and unpack it into a folder you will keep.
+1. Download `Simple-Vault-extension_<version>.zip` and unpack it into a folder you will keep. For a
+   browser installed as Flatpak (Brave from Flathub, for example), put that folder inside
+   *Downloads*: the browser cannot see most other folders.
 2. Chromium, Chrome, Edge, Brave: open the extensions page, turn on developer mode, choose
    *Load unpacked* and pick that folder. Firefox: `about:debugging` → *This Firefox* → *Load
    Temporary Add-on*; it is forgotten when Firefox closes, because it is not signed by Mozilla.
@@ -84,7 +86,7 @@ gh attestation verify <file> --repo fleetwoodjohnr/simple-vault
 | The AppImage does not start | Install `libfuse2`, or run it with `--appimage-extract-and-run` |
 | No tray icon | Install the appindicator library (`libayatana-appindicator`); the Flatpak has none |
 | No *Open as a drive* button | Linux only; install `fuse3`. Not available in the Flatpak |
-| The browser extension cannot connect | Turn on Settings → *Browser integration*, then restart the browser. Browsers installed as Flatpak or Snap cannot connect |
+| The browser extension cannot connect | Turn on Settings → *Browser integration*, then restart the browser. Snap browsers cannot connect. For a Flatpak browser, turn on the setting and restart the app, then the browser: the *Browsers found* list should name it |
 | An update says it cannot confirm it is current | The release information is more than 180 days old; download from the releases page and verify it as above |
 | Windows or macOS warns about an unknown publisher | Expected: the builds have no code-signing certificate. Verify the download first |
 

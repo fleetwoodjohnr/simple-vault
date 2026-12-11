@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0
+
+- Browser extension: browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) can now connect.
+  The app puts a small relay program and its own socket inside the browser's data folder, so no
+  Flatpak permissions change. Brave Beta and Nightly are registered, and Brave is named as Brave
+  when it connects.
+- The other Simple Suite apps can save a file straight into a vault (*Save a Copy to Simple Vault*
+  in Docs, Cell, Viz and SimpleCAD; *Save to Simple Vault* in Budget, Pod and Share). They start `simple-vault --to-vault <file>`:
+  the file goes to the vault's Files, after unlocking if the vault is locked, without the
+  “package or vault” question. The original stays where it was.
+- A theme button beside the colour button switches between light, dark and the system's theme.
+- An AppImage that starts Simple Vault no longer has its own path taken for Simple Vault's (in the
+  browser's host manifest, the file-manager menu and portable mode).
+
 ## 1.1.0
 
 - Ctrl+C on a selected record copies its password and Ctrl+Shift+C its username; the arrow keys

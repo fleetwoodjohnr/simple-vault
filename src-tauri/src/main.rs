@@ -58,9 +58,11 @@ pub fn notify(app: &AppHandle, body: &str) {
     }
 }
 
-/// Opens files named on a command line (also from a second launch).
+/// Opens files named on a command line (also from a second launch). `--to-vault`: another
+/// program (the other Simple Suite apps) asks for them to be saved in a vault.
 fn receive(app: &AppHandle, args: Vec<String>, cwd: &std::path::Path) {
-    if app.state::<Picks>().push_incoming(from_args(args, cwd)) {
+    let to_vault = args.iter().any(|a| a == "--to-vault");
+    if app.state::<Picks>().push_incoming(from_args(args, cwd), to_vault) {
         let _ = app.emit("incoming", ());
     }
 }

@@ -20,10 +20,10 @@ function ask(request) {
   })
 }
 
-async function pair() {
+async function pair(brave) {
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
   await api.storage.local.set({ pairing: { code } })
-  const name = /Firefox\//.test(navigator.userAgent) ? 'Firefox' : /Edg\//.test(navigator.userAgent) ? 'Edge' : navigator.brave ? 'Brave' : 'Chrome or Chromium'
+  const name = /Firefox\//.test(navigator.userAgent) ? 'Firefox' : /Edg\//.test(navigator.userAgent) ? 'Edge' : brave ? 'Brave' : 'Chrome or Chromium'
   const answer = await ask({ type: 'pair', name, code })
   if (answer.token) await api.storage.local.set({ token: answer.token, pairing: null })
   else await api.storage.local.set({ pairing: { failed: answer.message ?? 'The connection failed.' } })
@@ -33,7 +33,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
   // Only this extension's own pages. There are no content scripts.
   if (sender.id !== api.runtime.id) return
   if (message.type === 'pair') {
-    void pair()
+    void pair(message.brave === true)
     reply({})
     return
   }
