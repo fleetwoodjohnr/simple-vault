@@ -63,6 +63,14 @@ export function eventToShortcut(e: Keys): string {
   return parts.join('-')
 }
 
+/** The form the system-wide shortcut registry understands: `CommandOrControl+Shift+Space`. */
+export function accelerator(shortcut: string): string {
+  return shortcut
+    .split('-')
+    .map((k) => (k === 'Mod' ? 'CommandOrControl' : k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k))
+    .join('+')
+}
+
 export function handleKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
   const combo = eventToShortcut(e)

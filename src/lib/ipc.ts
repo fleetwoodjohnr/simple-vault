@@ -110,6 +110,8 @@ export const api = {
   exportRecords: (id: string, request: T.ExportRequest, auth: T.Auth) => call<string>('export_records', { id, export: request, auth }),
   healthCheck: (id: string) => call<T.Finding[]>('health_check', { id }),
   healthBreaches: (id: string, op: number) => call<T.Breached[]>('health_breaches', { id, op }),
+  integrationGet: () => call<boolean | null>('integration_get'),
+  integrationSet: (enabled: boolean) => call<void>('integration_set', { enabled }),
   packageCreate: (
     pkg: {
       source: number | null

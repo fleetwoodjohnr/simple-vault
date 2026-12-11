@@ -8,6 +8,7 @@
 - Import from other password managers; encrypted, KeePass and plain exports.
 - Password health checks and an on-request breach check.
 - Command-line tool, `simple-vault-cli`.
+- Built-in help, first-run setup, quick-access shortcut, file-manager menu, notifications.
 - Portable encrypted packages and Simple Vault Reader.
 - Full and incremental backups with verified restore.
 - Auto-lock, clipboard clearing, Security Center, integrity check, activity log.

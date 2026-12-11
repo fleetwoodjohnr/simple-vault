@@ -93,6 +93,9 @@ pub async fn backup_run_due(app: AppHandle) -> CmdResult<Vec<Ran>> {
                     Ok(())
                 })?;
             }
+            if result.is_err() {
+                crate::notify(&app, "An automatic backup could not be made. Open Simple Vault for details.");
+            }
             ran.push(Ran { vault: v.name(), error: result.err().map(|e| e.message) });
         }
         Ok(ran)

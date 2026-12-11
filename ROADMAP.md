@@ -4,7 +4,7 @@ Planned before 1.0, none of it in the current release:
 
 - Try imports against real exports from each supported product.
 - System-keyring unlock; Windows Hello and FIDO2 security keys (experimental).
-- Quick access, global shortcut, file-manager integration, setup help.
+- A compact quick-access window for copying without opening the main one.
 - Browser extensions; virtual drives (Linux, Windows); WebDAV and S3 sync.
 - Fuzzing, large-file testing, distribution testing.
 

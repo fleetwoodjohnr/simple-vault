@@ -193,6 +193,7 @@ pub fn watch_idle(app: AppHandle) {
                 .collect();
             if !ids.is_empty() {
                 lock(&app, Some(ids), "idle");
+                crate::notify(&app, "Locked after inactivity.");
             }
         }
     });

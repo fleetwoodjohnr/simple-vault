@@ -85,6 +85,8 @@ const COMMANDS: &[&str] = &[
     "export_records",
     "health_check",
     "health_breaches",
+    "integration_get",
+    "integration_set",
     "backup_now",
     "backup_plan_set",
     "backup_run_due",

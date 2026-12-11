@@ -85,6 +85,8 @@
     "allow-export-records",
     "allow-health-check",
     "allow-health-breaches",
+    "allow-integration-get",
+    "allow-integration-set",
     "allow-backup-now",
     "allow-backup-plan-set",
     "allow-backup-run-due",

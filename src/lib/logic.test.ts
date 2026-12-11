@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { children, under } from '../shared/PackageView'
-import { eventToShortcut, isMac } from '../app/commands'
+import { accelerator, eventToShortcut, isMac } from '../app/commands'
 import { bytes, eta } from './format'
 
 const entry = (index: number, path: string, dir = false) => ({ index, path, dir, size: 1, mtime: 0 })
@@ -20,6 +20,8 @@ describe('shortcuts and formats', () => {
   it('names key combinations', () => {
     const key = { key: 'L', code: 'KeyL', ctrlKey: !isMac, metaKey: isMac, altKey: false, shiftKey: true }
     expect(eventToShortcut(key)).toBe('Mod-Shift-l')
+    expect(accelerator('Mod-Shift- ')).toBe('CommandOrControl+Shift+Space')
+    expect(accelerator('Alt-v')).toBe('Alt+V')
   })
   it('formats sizes and time left', () => {
     expect([bytes(0), bytes(1536), bytes(300 * 1024 * 1024)]).toEqual(['0 B', '1.5 KB', '300 MB'])

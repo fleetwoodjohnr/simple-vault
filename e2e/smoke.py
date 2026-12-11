@@ -4,6 +4,7 @@
 Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
 import filecmp, os, subprocess, sys, time
 
+import xkeys
 from wd import Session
 
 app, reader, shots, work, pickfile = sys.argv[1:6]
@@ -285,6 +286,21 @@ s.wait(says("Example account"), 120)
 
 s.click(labelled("Settings", "button"))
 s.click("//button[@role='radio'][normalize-space(.)='Dark']")
+# File-manager menu entry, written into the throwaway home.
+menu = os.path.join(os.path.dirname(work), "home", ".local/share/kio/servicemenus/simple-vault.desktop")
+s.click("//button[@role='switch'][@aria-label='File manager menu']")
+s.wait("//button[@role='switch'][@aria-label='File manager menu'][@aria-checked='true']", 15)
+assert os.path.isfile(menu), menu
+# System-wide shortcut: Ctrl+Shift+Space.
+s.click("//*[contains(text(), 'Quick access from anywhere')]/ancestor::*[.//button][1]//button[normalize-space(.)='Set']")
+s.chord("\ue009", "\ue008", "\ue00d")
+s.wait(says("Ctrl+Shift+Space"), 15)
+s.shot("12b-desktop")
+display = ":" + open(os.path.join(os.path.dirname(work), "display")).read().strip()
+assert not s.els("//*[@role='dialog']")
+xkeys.press(display, 0xFFE3, 0xFFE1, 0x20)  # Control_L, Shift_L, space
+s.wait("//*[@role='dialog']//input", 15)
+s.keys("\ue00c")
 s.shot("12-settings-dark")
 s.click(labelled("Dashboard", "button"))
 s.shot("13-dashboard-dark")

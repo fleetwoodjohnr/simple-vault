@@ -219,7 +219,13 @@ export async function openIncoming(picked: Picked) {
     const id = await run(() => api.vaultAdd(picked.token))
     if (id) await selectVault(id)
   } else if (name.endsWith('.svbackup') || name.endsWith('.svbm')) set({ dialog: { kind: 'restore', source: picked } })
-  else set({ page: 'encrypt', dropped: picked })
+  else if (isOpen()) {
+    const what = await choose(picked.names.length > 1 ? `${picked.names.length} items` : picked.names[0], [
+      { value: 'encrypt', label: 'Make an encrypted package' },
+      { value: 'files', label: 'Add to the open vault' },
+    ])
+    if (what) set({ page: what as 'encrypt' | 'files', dropped: picked })
+  } else set({ page: 'encrypt', dropped: picked })
 }
 
 /** Checks for a new release. Automatic checks stay quiet unless there is something to say. */

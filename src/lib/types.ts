@@ -34,9 +34,7 @@ export interface Prefs {
   update_check: boolean
   update_channel: 'stable' | 'beta'
   update_interval_hours: number
-  breach_check: boolean
-  browser_integration: boolean
-  global_shortcut: boolean
+  global_shortcut: string
   notifications: boolean
 }
 

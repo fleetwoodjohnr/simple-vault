@@ -1,10 +1,10 @@
 // Application preferences. Per-vault security settings are in the Security Center.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/ipc'
 import type { Prefs } from '../lib/types'
 import { Btn, Kbd, Segmented, Slider, Switch, cx, inputCls } from '../ui'
-import { allCommands, eventToShortcut, formatShortcut, shortcutFor } from '../app/commands'
+import { allCommands, eventToShortcut, formatShortcut, shortcutFor, accelerator, isMac } from '../app/commands'
 import { PAGES } from '../app/pages'
 import { Card, Page, Row } from '../app/shared'
 import { checkForUpdates, installUpdate, mutate, run, setUi, useApp } from '../app/store'
@@ -15,6 +15,10 @@ export function SettingsPage() {
   const update = useApp((s) => s.update)
   const [theme, setTheme] = useState(storedTheme())
   const [recording, setRecording] = useState<string | null>(null)
+  const [integrated, setIntegrated] = useState<boolean | null>(null)
+  useEffect(() => {
+    void run(async () => setIntegrated(await api.integrationGet()))
+  }, [])
   const prefs = info.prefs
   const save = (patch: Partial<Prefs>) => mutate(() => api.setPrefs({ ...prefs, ...patch }))
   const toggle = (key: keyof Prefs, title: string, hint?: string) => (
@@ -131,7 +135,56 @@ export function SettingsPage() {
           {update?.notes && <p className="select-text whitespace-pre-wrap py-2 text-[12px] text-text-2">{update.notes}</p>}
         </Card>
 
-        <Card title="Window">{toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')}</Card>
+        <Card title="Window and desktop">
+          {toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')}
+          {toggle('notifications', 'System notifications', 'For locking after inactivity and failed automatic backups. They never show vault contents.')}
+          {integrated !== null && (
+            <Row title="File manager menu" hint="Adds “Encrypt with Simple Vault” to files and folders.">
+              <Switch
+                label="File manager menu"
+                checked={integrated}
+                onChange={(v) =>
+                  run(async () => {
+                    await api.integrationSet(v)
+                    setIntegrated(v)
+                  })
+                }
+              />
+            </Row>
+          )}
+          <Row title="Quick access from anywhere" hint="A system-wide shortcut that opens search. Wayland desktops do not pass these to apps: there, bind a desktop shortcut that runs simple-vault.">
+            {recording === 'global' ? (
+              <input
+                autoFocus
+                aria-label="Quick access shortcut"
+                className={cx(inputCls, '!w-40')}
+                placeholder="Press keys…"
+                onBlur={() => setRecording(null)}
+                onKeyDown={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (e.key === 'Escape') return setRecording(null)
+                  const combo = eventToShortcut(e)
+                  if (!/^(Mod|Alt)/.test(combo) || /(Control|Alt|Meta|Shift)$/.test(combo)) return
+                  setRecording(null)
+                  void save({ global_shortcut: accelerator(combo) })
+                }}
+              />
+            ) : (
+              <>
+                {prefs.global_shortcut && <Kbd>{prefs.global_shortcut.replace('CommandOrControl', isMac ? 'Cmd' : 'Ctrl')}</Kbd>}
+                <Btn size="sm" variant="ghost" onClick={() => setRecording('global')}>
+                  {prefs.global_shortcut ? 'Change' : 'Set'}
+                </Btn>
+                {prefs.global_shortcut && (
+                  <Btn size="sm" variant="ghost" onClick={() => save({ global_shortcut: '' })}>
+                    Off
+                  </Btn>
+                )}
+              </>
+            )}
+          </Row>
+        </Card>
 
         <Card title="Keyboard shortcuts">
           {allCommands()

@@ -85,6 +85,13 @@ class Session:
         self.req("DELETE", self.s + "/actions")
         time.sleep(0.2)
 
+    def chord(self, *keys):
+        """Holds every key down, then releases them."""
+        acts = [{"type": "keyDown", "value": k} for k in keys] + [{"type": "keyUp", "value": k} for k in reversed(keys)]
+        self.req("POST", self.s + "/actions", {"actions": [{"type": "key", "id": "kb", "actions": acts}]})
+        self.req("DELETE", self.s + "/actions")
+        time.sleep(0.2)
+
     def window(self, width, height):
         self.req("POST", self.s + "/window/rect", {"width": width, "height": height})
         time.sleep(0.5)

@@ -62,10 +62,9 @@ pub struct Prefs {
     /// "stable" or "beta".
     pub update_channel: String,
     pub update_interval_hours: u32,
-    /// Allow asking Have I Been Pwned about password hash prefixes.
-    pub breach_check: bool,
-    pub browser_integration: bool,
-    pub global_shortcut: bool,
+    /// System-wide shortcut that opens quick search, such as `CommandOrControl+Shift+Space`.
+    /// Empty: none.
+    pub global_shortcut: String,
     pub notifications: bool,
 }
 
@@ -80,9 +79,7 @@ impl Default for Prefs {
             // Pre-1.0 releases are betas, so a pre-1.0 copy follows the beta channel.
             update_channel: if env!("CARGO_PKG_VERSION").starts_with("0.") { "beta" } else { "stable" }.into(),
             update_interval_hours: 24,
-            breach_check: false,
-            browser_integration: false,
-            global_shortcut: false,
+            global_shortcut: String::new(),
             notifications: true,
         }
     }

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod integrate;
 mod net;
 mod state;
 
@@ -13,6 +14,8 @@ use simple_vault_shell::picks::{Picks, from_args};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
 
 use state::AppState;
 
@@ -33,6 +36,23 @@ fn show(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+/// Replaces the system-wide quick access shortcut.
+pub fn apply_global_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), tauri_plugin_global_shortcut::Error> {
+    let keys = app.global_shortcut();
+    keys.unregister_all()?;
+    if !shortcut.is_empty() {
+        keys.register(shortcut)?;
+    }
+    Ok(())
+}
+
+/// A system notification, if the person has not turned them off. Never carries vault contents.
+pub fn notify(app: &AppHandle, body: &str) {
+    if app.state::<AppState>().config().prefs.notifications {
+        let _ = app.notification().builder().title("Simple Vault").body(body).show();
     }
 }
 
@@ -97,6 +117,17 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        show(app);
+                        let _ = app.emit("command", "search".to_string());
+                    }
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::update::Pending::default())
         .manage(AppState::new(paths))
@@ -112,6 +143,10 @@ fn main() {
             apply_window_prefs(&handle, &handle.state::<AppState>().config().prefs);
             if let Err(e) = tray(&handle) {
                 eprintln!("simple-vault: no system tray: {e}");
+            }
+            let shortcut = handle.state::<AppState>().config().prefs.global_shortcut.clone();
+            if let Err(e) = apply_global_shortcut(&handle, &shortcut) {
+                eprintln!("simple-vault: global shortcut not registered: {e}");
             }
             state::watch_session(handle.clone());
             state::watch_idle(handle.clone());
@@ -233,6 +268,8 @@ fn main() {
             commands::exchange::export_records,
             commands::health::health_check,
             commands::health::health_breaches,
+            commands::vaults::integration_get,
+            commands::vaults::integration_set,
             commands::files::package_create,
             commands::backups::backup_now,
             commands::backups::backup_plan_set,

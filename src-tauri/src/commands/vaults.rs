@@ -100,12 +100,27 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, prefs: Prefs) -> Cm
     if !matches!(prefs.update_channel.as_str(), "stable" | "beta") {
         return Err(CmdError::invalid("unknown update channel"));
     }
+    if prefs.global_shortcut != state.config().prefs.global_shortcut {
+        crate::apply_global_shortcut(&app, &prefs.global_shortcut)
+            .map_err(|e| CmdError::invalid(format!("that shortcut cannot be used: {e}")))?;
+    }
     state.update_config(|c| {
         c.prefs = prefs.clone();
         Ok(())
     })?;
     crate::apply_window_prefs(&app, &prefs);
     Ok(())
+}
+
+/// `None` where there is no file-manager menu to add to.
+#[tauri::command]
+pub fn integration_get() -> Option<bool> {
+    crate::integrate::status()
+}
+
+#[tauri::command]
+pub fn integration_set(enabled: bool) -> CmdResult<()> {
+    Ok(crate::integrate::set(enabled)?)
 }
 
 #[tauri::command]
