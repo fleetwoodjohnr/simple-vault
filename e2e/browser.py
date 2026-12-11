@@ -1,13 +1,19 @@
 """The extension in a real Chromium, headless, with a throwaway profile inside the test's home.
 Chromium is driven over its debugging pipe, so nothing beyond the standard library is needed."""
 
-import fcntl, http.server, json, os, shutil, subprocess, threading, time
+import base64, fcntl, hashlib, hmac, http.server, json, os, shutil, struct, subprocess, threading, time
 
 EXTENSION_ID = "bhcifkmpemflglmjcbkecnppbigipgda"
 
 # A login form, and the same fields again inside a frame, which must stay empty.
-FORM = '<form><input name="username" autocomplete="username"><input type="password" name="password"></form>'
+FORM = '<form><input name="username" autocomplete="username"><input type="password" name="password"><input name="otp" autocomplete="one-time-code"></form>'
 PAGE = f'<!doctype html><title>Login</title>{FORM}<iframe src="/frame" width="400" height="80"></iframe>'
+
+
+def totp(secret, at):
+    mac = hmac.new(base64.b32decode(secret), struct.pack(">Q", int(at) // 30), hashlib.sha1).digest()
+    start = mac[-1] & 15
+    return f"{(int.from_bytes(mac[start:start + 4]) & 0x7FFFFFFF) % 1_000_000:06}"
 
 
 def site():

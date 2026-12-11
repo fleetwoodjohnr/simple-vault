@@ -416,7 +416,7 @@ def browser_extension(chrome):
         b.shows(popup, "Filled in.")
         assert b.run(page, fields) == typed, b.run(page, fields)
         framed = b.run(page, "[...frames[0].document.querySelectorAll('input')].map(i => i.value)")
-        assert framed == ["", ""], f"the frame was filled: {framed}"
+        assert framed == ["", "", ""], f"the frame was filled: {framed}"
         b.click(popup, "Fill a new password")
         b.shows(popup, "New password filled in.")
         fresh = b.run(page, fields)[1]
@@ -428,6 +428,21 @@ def browser_extension(chrome):
         b.click(popup, "Fill")
         b.shows(popup, "Filled in.")
         assert b.run(page, fields) == [typed[0], fresh]
+
+        # A one-time code, from a record made in the app.
+        secret = "JBSWY3DPEHPK3PXP"
+        s.click(labelled("Passwords", "button"))
+        s.click(button("New"))
+        s.type_into(field("Title"), "Code site")
+        s.type_into(field("Website"), url)
+        s.type_into(field("One-time code"), secret)
+        s.click(button("Save"))
+        s.wait(says("Code site"), 30)
+        b.run(popup, "location.reload()")
+        b.click(popup, "Code")
+        b.shows(popup, "Filled in.")
+        given = b.run(page, "document.querySelector('[name=otp]').value")
+        assert given in (browser.totp(secret, time.time()), browser.totp(secret, time.time() - 30)), given
 
         s.click(labelled("Settings", "button"))
         s.wait(says("Chrome or Chromium"), 30)

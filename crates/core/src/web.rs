@@ -287,7 +287,21 @@ mod tests {
         capture(&mut vault, page, "me", secret("second"), Some(id)).unwrap();
         assert_eq!(login(&vault, &id, page).unwrap().1, secret("second"));
         assert_eq!(items::get(&vault, &id).unwrap().history[0].value, secret("first"), "the old password is kept");
-        assert!(code(&vault, &id, page).is_err());
+        assert!(code(&vault, &id, page).is_err(), "no code in this record yet");
+        let set_code = |vault: &mut Vault, value: &str| {
+            let item = vault.catalog.items.get_mut(&id).unwrap();
+            item.fields.retain(|f| f.kind != FieldKind::Totp);
+            item.fields.push(crate::model::Field::new("One-time code", FieldKind::Totp, value));
+        };
+        set_code(&mut vault, "JBSWY3DPEHPK3PXP");
+        let given = code(&vault, &id, page).unwrap();
+        let seconds = u64::try_from(now() / 1000).unwrap();
+        let otp = Otp::parse("JBSWY3DPEHPK3PXP").unwrap();
+        // The window may have turned over between the two readings.
+        assert!([seconds, seconds - 30].iter().any(|t| otp.code(*t).unwrap().0 == given), "{given}");
+        assert!(code(&vault, &id, "https://evil.net/").is_err());
+        set_code(&mut vault, "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=1");
+        assert!(code(&vault, &id, page).is_err(), "counter codes stay in the app");
         items::set_trashed(&mut vault, &[id], true).unwrap();
         assert!(suggestions(&vault, page).is_empty() && login(&vault, &id, page).is_err());
     }

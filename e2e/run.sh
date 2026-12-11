@@ -20,6 +20,7 @@ npm run build >/dev/null
 # Debug builds: only they accept scripted file dialogs.
 cargo build -q -p simple-vault -p simple-vault-reader --features tauri/custom-protocol
 target=${CARGO_TARGET_DIR:-$PWD/target}
+python3 -B e2e/hostcheck.py "$target/debug/simple-vault"
 Xvfb -displayfd 3 -screen 0 1400x1000x24 -nolisten tcp 3> "$fix/display" 2>/dev/null &
 xvfb=$!
 driver=
