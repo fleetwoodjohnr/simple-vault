@@ -105,6 +105,12 @@ def first_run():
         assert running() - old, "the app did not restart itself"
         print("  installed, and the app restarted itself", flush=True)
         sys.exit(0)  # the driver session, and the restarted app in it, are shut down by the caller
+    else:
+        # A fresh install must be able to ask: an error here would mean it can never update.
+        s.click("//button[@aria-label='Settings']")
+        s.click(button("Check now"))
+        s.wait("//*[contains(normalize-space(.), 'is up to date') or contains(normalize-space(.), 'is available')]", 90)
+        print("  asked for updates without an error", flush=True)
 
 
 def drive():
