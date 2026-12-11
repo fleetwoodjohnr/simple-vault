@@ -576,6 +576,12 @@ fn read_header(file: &mut Volumes) -> Result<(Header, Vec<u8>)> {
     Ok((header, block))
 }
 
+/// Parses a package's header without deriving any key.
+#[cfg(test)]
+pub(crate) fn probe_header(path: &Path) -> Result<()> {
+    read_header(&mut Volumes::open(path)?).map(drop)
+}
+
 /// An opened package. Dropping it wipes its keys.
 pub struct Package {
     path: PathBuf,

@@ -5,6 +5,8 @@
 
 pub mod backup;
 pub mod config;
+#[cfg(test)]
+mod damaged;
 pub mod export;
 pub mod files;
 pub mod generate;
