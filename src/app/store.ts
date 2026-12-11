@@ -1,0 +1,216 @@
+import { create } from 'zustand'
+import { listen } from '@tauri-apps/api/event'
+import { api, errorMessage, isCmdError } from '../lib/ipc'
+import type { Auth, Info, NodeInfo, Overview, Picked, Summary, Template, Ui, VaultStatus } from '../lib/types'
+
+export type Page =
+  | 'dashboard' | 'all' | 'passwords' | 'files' | 'folders' | 'notes' | 'cards' | 'identities' | 'ssh' | 'api' | 'otp'
+  | 'favorites' | 'vaults' | 'encrypt' | 'security' | 'recent' | 'trash' | 'settings'
+
+export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
+export interface Progress { op: number; label: string; done: number; total: number; started: number }
+
+export type Ask =
+  | { kind: 'confirm'; title: string; body: string; action: string; danger?: boolean; resolve: (v: boolean) => void }
+  | { kind: 'text'; title: string; label: string; initial: string; resolve: (v: string | null) => void }
+  | { kind: 'auth'; title: string; keyfile: boolean; resolve: (v: Auth | null) => void }
+  | { kind: 'choose'; title: string; options: { value: string; label: string }[]; resolve: (v: string | null) => void }
+
+export type Dialog =
+  | { kind: 'palette' }
+  | { kind: 'shortcuts' }
+  | { kind: 'generator' }
+  | { kind: 'new-vault' }
+  | { kind: 'restore'; source?: Picked }
+  | { kind: 'recovery'; code: string; vault: string }
+
+interface State {
+  info: Info | null
+  vault: string | null
+  page: Page
+  items: Summary[]
+  nodes: NodeInfo[]
+  templates: Template[]
+  overview: Overview | null
+  dark: boolean
+  toasts: Toast[]
+  progress: Progress | null
+  ask: Ask | null
+  dialog: Dialog | null
+  /** Set after unlocking with a recovery key, until a new password is chosen. */
+  recovered: { vault: string; code: string } | null
+  /** A package being viewed, independent of any vault. */
+  pkg: Picked | null
+  /** Files dropped on the window, waiting for the current page to take them. */
+  dropped: Picked | null
+  /** A record or file the current page should open. */
+  focus: string | null
+  /** Command for the current page (new record, etc.). */
+  request: string | null
+}
+
+export const useApp = create<State>(() => ({
+  info: null,
+  vault: null,
+  page: 'dashboard',
+  items: [],
+  nodes: [],
+  templates: [],
+  overview: null,
+  dark: false,
+  toasts: [],
+  progress: null,
+  recovered: null,
+  ask: null,
+  dialog: null,
+  pkg: null,
+  dropped: null,
+  focus: null,
+  request: null,
+}))
+
+export const set = useApp.setState
+export const get = useApp.getState
+
+export const currentVault = (): VaultStatus | undefined => get().info?.vaults.find((v) => v.id === get().vault)
+export const isOpen = () => !!currentVault()?.unlocked
+export const ui = (): Ui => get().info?.ui ?? {}
+
+export async function setUi(patch: Partial<Ui>) {
+  const info = get().info
+  if (!info) return
+  const next = { ...(info.ui ?? {}), ...patch }
+  set({ info: { ...info, ui: next } })
+  await run(() => api.setUi(next))
+}
+
+let toastId = 0
+export function toast(text: string, kind: Toast['kind'] = 'info') {
+  const id = ++toastId
+  set({ toasts: [...get().toasts.slice(-3), { id, text, kind }] })
+  setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), kind === 'error' ? 8000 : 4000)
+}
+
+/** Simple Vault Reader shares the package screens but has no vaults to reload. */
+const READER = typeof location !== 'undefined' && location.pathname.endsWith('reader.html')
+
+/** Reloads everything the window shows from the backend. */
+export async function refresh() {
+  if (READER) return
+  const info = await api.appInfo()
+  if (info.notice) toast(info.notice, 'error')
+  let vault = get().vault
+  if (!vault || !info.vaults.some((v) => v.id === vault)) {
+    vault = info.prefs.default_vault ?? info.vaults.find((v) => v.unlocked)?.id ?? info.vaults[0]?.id ?? null
+  }
+  const open = info.vaults.find((v) => v.id === vault)?.unlocked
+  if (open && vault) {
+    const [items, nodes, overview, templates] = await Promise.all([
+      api.itemsList(vault),
+      api.filesList(vault),
+      api.vaultOverview(vault),
+      api.templatesList(vault),
+    ])
+    set({ info, vault, items, nodes, overview, templates })
+  } else {
+    // Nothing of a locked vault stays in the window.
+    set({ info, vault, items: [], nodes: [], overview: null, templates: [], focus: null })
+  }
+}
+
+export async function selectVault(id: string) {
+  set({ vault: id, focus: null, items: [], nodes: [], overview: null })
+  await run(refresh)
+}
+
+export const go = (page: Page) => set({ page, focus: null })
+
+/** Runs an action, showing any error. Cancellation is silent. */
+export async function run<T>(action: () => Promise<T> | T): Promise<T | undefined> {
+  try {
+    return await action()
+  } catch (e) {
+    if (isCmdError(e) && e.code === 'cancelled') return undefined
+    if (isCmdError(e) && e.code === 'locked') await refresh()
+    toast(errorMessage(e), 'error')
+    return undefined
+  }
+}
+
+/** `run`, then reload. */
+export async function mutate<T>(action: () => Promise<T>): Promise<T | undefined> {
+  const result = await run(action)
+  await run(refresh)
+  return result
+}
+
+let opId = 0
+/** A long operation with a progress dialog and a Cancel button. */
+export async function runOp<T>(label: string, action: (op: number) => Promise<T>): Promise<T | undefined> {
+  const op = ++opId
+  set({ progress: { op, label, done: 0, total: 0, started: Date.now() } })
+  const result = await run(() => action(op))
+  if (get().progress?.op === op) set({ progress: null })
+  await run(refresh)
+  return result
+}
+
+export const confirm = (title: string, body: string, action: string, danger = false) =>
+  new Promise<boolean>((resolve) => set({ ask: { kind: 'confirm', title, body, action, danger, resolve } }))
+export const askText = (title: string, label: string, initial = '') =>
+  new Promise<string | null>((resolve) => set({ ask: { kind: 'text', title, label, initial, resolve } }))
+export const askAuth = (title: string) =>
+  new Promise<Auth | null>((resolve) => set({ ask: { kind: 'auth', title, keyfile: !!get().overview?.keyfile, resolve } }))
+export const choose = (title: string, options: { value: string; label: string }[]) =>
+  new Promise<string | null>((resolve) => set({ ask: { kind: 'choose', title, options, resolve } }))
+
+/** Runs a command that may demand the master password first. `undefined` if the person backs out. */
+export async function withAuth<T>(title: string, action: (auth: Auth | null) => Promise<T>): Promise<T | undefined> {
+  try {
+    return await action(null)
+  } catch (e) {
+    if (!isCmdError(e) || e.code !== 'reauth') throw e
+    const auth = await askAuth(title)
+    return auth ? action(auth) : undefined
+  }
+}
+
+export async function lockAll() {
+  await run(() => api.vaultLock(null))
+  await run(refresh)
+}
+
+/** Copied text is cleared by the backend; tell the person when. */
+export const copied = (seconds: number, what = 'Copied') =>
+  toast(seconds > 0 ? `${what}. The clipboard clears in ${seconds} s.` : `${what}.`, 'success')
+
+export async function startEvents() {
+  await listen<[string[], string]>('locked', async () => {
+    // Drop anything sensitive before doing anything else.
+    set({ items: [], nodes: [], overview: null, templates: [], focus: null, dialog: null, pkg: null, dropped: null, recovered: null })
+    get().ask?.resolve(null as never)
+    set({ ask: null })
+    await run(refresh)
+  })
+  await listen<{ op: number; done: number; total: number }>('progress', ({ payload }) => {
+    const p = get().progress
+    if (p && p.op === payload.op) set({ progress: { ...p, done: payload.done, total: payload.total } })
+  })
+  await listen<[Picked, number, number]>('dropped', ({ payload }) => set({ dropped: payload[0] }))
+  const incoming = async () => {
+    for (const picked of await api.takeIncoming()) await openIncoming(picked)
+  }
+  await listen('incoming', () => run(incoming))
+  await run(incoming)
+}
+
+/** A file the system asked us to open. */
+export async function openIncoming(picked: Picked) {
+  const name = picked.names[0]?.toLowerCase() ?? ''
+  if (/\.(svpack|svfile)(\.\d{3})?$/.test(name)) set({ pkg: picked })
+  else if (name.endsWith('.svault')) {
+    const id = await run(() => api.vaultAdd(picked.token))
+    if (id) await selectVault(id)
+  } else if (name.endsWith('.svbackup') || name.endsWith('.svbm')) set({ dialog: { kind: 'restore', source: picked } })
+  else set({ page: 'encrypt', dropped: picked })
+}

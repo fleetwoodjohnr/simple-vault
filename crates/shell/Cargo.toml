@@ -1,0 +1,17 @@
+[package]
+name = "simple-vault-shell"
+description = "Window commands shared by Simple Vault and Simple Vault Reader."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+simple-vault-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+
+[lints]
+workspace = true

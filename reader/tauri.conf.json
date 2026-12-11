@@ -1,0 +1,95 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Simple Vault Reader",
+  "mainBinaryName": "simple-vault-reader",
+  "identifier": "dev.simplevault.reader",
+  "version": "0.1.0",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1460",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Simple Vault Reader",
+        "url": "reader.html",
+        "width": 900,
+        "height": 640,
+        "minWidth": 640,
+        "minHeight": 480,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "freezePrototype": true,
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "media-src": "blob:",
+        "worker-src": "'self'",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-src": "'none'"
+      },
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'unsafe-inline'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "media-src": "blob:",
+        "worker-src": "'self' blob:",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost ws://localhost:1460",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "frame-src": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "homepage": "https://github.com/fleetwoodjohnr/simple-vault",
+    "license": "MIT OR Apache-2.0",
+    "shortDescription": "Open Simple Vault encrypted packages",
+    "longDescription": "Opens, previews, verifies and extracts Simple Vault packages (.svpack, .svfile) with their password. No account or vault needed.",
+    "icon": [
+      "../src-tauri/icons/32x32.png",
+      "../src-tauri/icons/128x128.png",
+      "../src-tauri/icons/128x128@2x.png",
+      "../src-tauri/icons/icon.icns",
+      "../src-tauri/icons/icon.ico"
+    ],
+    "copyright": "Simple Vault contributors",
+    "createUpdaterArtifacts": false,
+    "fileAssociations": [
+      {
+        "ext": [
+          "svpack"
+        ],
+        "name": "Simple Vault package",
+        "mimeType": "application/x-simple-vault-package",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "svfile"
+        ],
+        "name": "Simple Vault encrypted file",
+        "mimeType": "application/x-simple-vault-file",
+        "role": "Viewer"
+      }
+    ]
+  },
+  "plugins": {}
+}

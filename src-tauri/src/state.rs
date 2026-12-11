@@ -1,0 +1,199 @@
+//! Which vaults are unlocked. A vault's keys exist only inside its `Vault` here; locking
+//! drops it.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use simple_vault_core::config::Config;
+use simple_vault_core::paths::AppPaths;
+use simple_vault_core::vault::Vault;
+use simple_vault_platform::clipboard::Clipboard;
+use simple_vault_shell::ops::Ops;
+use simple_vault_shell::packages::Packages;
+use simple_vault_shell::{CmdError, CmdResult, locked};
+use tauri::{AppHandle, Emitter, Manager};
+
+type Slot = Arc<Mutex<Option<Vault>>>;
+
+pub struct AppState {
+    pub paths: AppPaths,
+    pub config: Mutex<Config>,
+    open: Mutex<HashMap<String, Slot>>,
+    /// Vaults with changes (access times) worth saving when they lock.
+    touched: Mutex<HashSet<String>>,
+    pub clipboard: Clipboard,
+    last_active: Mutex<Instant>,
+    /// Set when the settings file could not be read, to tell the person once.
+    pub notice: Mutex<Option<String>>,
+}
+
+impl AppState {
+    pub fn new(paths: AppPaths) -> Self {
+        let (config, notice) = match Config::load(&paths) {
+            Ok(c) => (c, None),
+            // The damaged file has been renamed; a second load starts fresh.
+            Err(e) => (Config::load(&paths).unwrap_or_default(), Some(e.to_string())),
+        };
+        let _ = config.save(&paths);
+        AppState {
+            paths,
+            config: Mutex::new(config),
+            open: Mutex::default(),
+            touched: Mutex::default(),
+            clipboard: Clipboard::default(),
+            last_active: Mutex::new(Instant::now()),
+            notice: Mutex::new(notice),
+        }
+    }
+
+    /// The person did something in the window.
+    pub fn active(&self) {
+        *locked(&self.last_active) = Instant::now();
+    }
+
+    pub fn config(&self) -> Config {
+        locked(&self.config).clone()
+    }
+
+    /// Changes the settings and writes them.
+    pub fn update_config<T>(&self, f: impl FnOnce(&mut Config) -> CmdResult<T>) -> CmdResult<T> {
+        let mut g = locked(&self.config);
+        let mut next = g.clone();
+        let out = f(&mut next)?;
+        next.save(&self.paths)?;
+        *g = next;
+        Ok(out)
+    }
+
+    pub fn is_open(&self, id: &str) -> bool {
+        locked(&self.open).contains_key(id)
+    }
+
+    pub fn open_ids(&self) -> Vec<String> {
+        locked(&self.open).keys().cloned().collect()
+    }
+
+    pub fn insert(&self, id: &str, vault: Vault) {
+        locked(&self.open).insert(id.to_string(), Arc::new(Mutex::new(Some(vault))));
+    }
+
+    fn slot(&self, id: &str) -> CmdResult<Slot> {
+        locked(&self.open).get(id).cloned().ok_or_else(|| CmdError::new("locked", "the vault is locked"))
+    }
+
+    pub fn with<T>(&self, id: &str, f: impl FnOnce(&mut Vault) -> CmdResult<T>) -> CmdResult<T> {
+        let slot = self.slot(id)?;
+        let mut g = locked(&slot);
+        f(g.as_mut().ok_or_else(|| CmdError::new("locked", "the vault is locked"))?)
+    }
+
+    /// Two unlocked vaults at once, for copying between them.
+    pub fn with_two<T>(&self, from: &str, to: &str, f: impl FnOnce(&mut Vault, &mut Vault) -> CmdResult<T>) -> CmdResult<T> {
+        if from == to {
+            return Err(CmdError::invalid("choose another vault"));
+        }
+        let (a, b) = (self.slot(from)?, self.slot(to)?);
+        // Always lock in ID order so two transfers cannot deadlock.
+        let (mut ga, mut gb) = if from < to {
+            let ga = locked(&a);
+            (ga, locked(&b))
+        } else {
+            let gb = locked(&b);
+            (locked(&a), gb)
+        };
+        let closed = || CmdError::new("locked", "the vault is locked");
+        f(ga.as_mut().ok_or_else(closed)?, gb.as_mut().ok_or_else(closed)?)
+    }
+
+    pub fn touch(&self, id: &str) {
+        locked(&self.touched).insert(id.to_string());
+    }
+
+    fn close(&self, id: &str) -> bool {
+        let Some(slot) = locked(&self.open).remove(id) else { return false };
+        let touched = locked(&self.touched).remove(id);
+        // Waits for any running operation, then drops the keys.
+        if let Some(mut vault) = locked(&slot).take()
+            && touched
+        {
+            vault.log("locked", "");
+            let _ = vault.save();
+        }
+        true
+    }
+}
+
+/// Locks the given vaults (all if `None`), stops running operations and clears the clipboard.
+pub fn lock(app: &AppHandle, ids: Option<Vec<String>>, reason: &str) {
+    let state = app.state::<AppState>();
+    let all = ids.is_none();
+    app.state::<Ops>().cancel_all();
+    let ids = ids.unwrap_or_else(|| state.open_ids());
+    let closed: Vec<String> = ids.into_iter().filter(|id| state.close(id)).collect();
+    if all {
+        app.state::<Packages>().close_all();
+    }
+    if all || !closed.is_empty() {
+        state.clipboard.clear(None);
+        let _ = app.emit("locked", (closed, reason));
+    }
+}
+
+/// Locks when the computer sleeps or its screen locks, for vaults that ask for that.
+pub fn watch_session(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let handle = app.clone();
+        let result = simple_vault_platform::session_watch::watch(move |reason| {
+            let state = handle.state::<AppState>();
+            let ids: Vec<String> = state
+                .open_ids()
+                .into_iter()
+                .filter(|id| {
+                    state
+                        .with(id, |v| {
+                            let s = &v.catalog.settings;
+                            Ok(if reason == "sleep" { s.lock_on_sleep } else { s.lock_on_screen_lock })
+                        })
+                        .unwrap_or(true)
+                })
+                .collect();
+            let handle = handle.clone();
+            // Off the notification thread: locking may wait for a running operation.
+            tauri::async_runtime::spawn_blocking(move || lock(&handle, Some(ids), reason));
+        })
+        .await;
+        if let Err(e) = result {
+            eprintln!("simple-vault: cannot watch for sleep and screen lock: {e}");
+        }
+    });
+}
+
+/// Locks vaults left idle longer than their setting. Runs in the backend so that a stalled or
+/// hidden window cannot keep a vault open.
+pub fn watch_idle(app: AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let state = app.state::<AppState>();
+            // A running import or export counts as use.
+            if app.state::<Ops>().busy() {
+                state.active();
+                continue;
+            }
+            let idle = locked(&state.last_active).elapsed();
+            let ids: Vec<String> = state
+                .open_ids()
+                .into_iter()
+                .filter(|id| {
+                    state
+                        .with(id, |v| Ok(v.catalog.settings.auto_lock_minutes))
+                        .is_ok_and(|m| m > 0 && idle >= Duration::from_secs(u64::from(m) * 60))
+                })
+                .collect();
+            if !ids.is_empty() {
+                lock(&app, Some(ids), "idle");
+            }
+        }
+    });
+}

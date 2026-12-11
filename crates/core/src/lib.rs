@@ -13,6 +13,7 @@ pub mod otp;
 pub mod package;
 pub mod paths;
 pub mod safe;
+pub mod update;
 pub mod vault;
 
 pub use simple_vault_crypto as crypto;

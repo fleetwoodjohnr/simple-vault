@@ -1,0 +1,31 @@
+[package]
+name = "simple-vault-platform"
+description = "Operating-system integration for Simple Vault: lock events, clipboard, process hardening."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+zeroize.workspace = true
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+futures-util = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_RemoteDesktop", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSRunLoop", "NSString", "block2"] }
+
+# Native callbacks need `unsafe`; it is allowed here only, module by module.
+[lints.clippy]
+unwrap_used = "warn"

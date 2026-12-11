@@ -1,0 +1,76 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Simple Vault",
+  "mainBinaryName": "simple-vault",
+  "identifier": "dev.simplevault.desktop",
+  "version": "0.1.0",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1460",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Simple Vault",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 920,
+        "minHeight": 580,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "freezePrototype": true,
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "media-src": "blob:",
+        "worker-src": "'self'",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-src": "'none'"
+      },
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'unsafe-inline'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "media-src": "blob:",
+        "worker-src": "'self' blob:",
+        "font-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost ws://localhost:1460",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "frame-src": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "homepage": "https://github.com/fleetwoodjohnr/simple-vault",
+    "license": "MIT OR Apache-2.0",
+    "shortDescription": "Private, local-first password manager and encrypted file vault",
+    "longDescription": "Simple Vault keeps passwords, secrets, files and folders in encrypted vaults on your computer, and makes portable password-protected packages. No account, cloud service or telemetry.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "copyright": "Simple Vault contributors",
+    "createUpdaterArtifacts": false,
+    "fileAssociations": [
+      { "ext": ["svpack"], "name": "Simple Vault package", "mimeType": "application/x-simple-vault-package", "role": "Editor" },
+      { "ext": ["svfile"], "name": "Simple Vault encrypted file", "mimeType": "application/x-simple-vault-file", "role": "Viewer" },
+      { "ext": ["svault"], "name": "Simple Vault vault", "mimeType": "application/x-simple-vault", "role": "Editor" },
+      { "ext": ["svbackup"], "name": "Simple Vault backup", "mimeType": "application/x-simple-vault-backup", "role": "Viewer" }
+    ]
+  },
+  "plugins": {}
+}

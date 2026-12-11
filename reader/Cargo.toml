@@ -1,0 +1,22 @@
+[package]
+name = "simple-vault-reader"
+description = "Open, preview and extract Simple Vault encrypted packages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+serde_json = "1"
+
+[dependencies]
+simple-vault-platform.workspace = true
+simple-vault-shell.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-single-instance = "2"
+
+[lints]
+workspace = true

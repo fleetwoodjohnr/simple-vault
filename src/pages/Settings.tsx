@@ -1,0 +1,135 @@
+// Application preferences. Per-vault security settings are in the Security Center.
+
+import { useState } from 'react'
+import { api } from '../lib/ipc'
+import type { Prefs } from '../lib/types'
+import { Btn, Kbd, Segmented, Slider, Switch, cx, inputCls } from '../ui'
+import { allCommands, eventToShortcut, formatShortcut, shortcutFor } from '../app/commands'
+import { PAGES } from '../app/pages'
+import { Card, Page, Row } from '../app/shared'
+import { mutate, setUi, useApp } from '../app/store'
+import { applyTheme, storedTheme, type ThemePref } from '../app/theme'
+
+export function SettingsPage() {
+  const info = useApp((s) => s.info)!
+  const [theme, setTheme] = useState(storedTheme())
+  const [recording, setRecording] = useState<string | null>(null)
+  const prefs = info.prefs
+  const save = (patch: Partial<Prefs>) => mutate(() => api.setPrefs({ ...prefs, ...patch }))
+  const toggle = (key: keyof Prefs, title: string, hint?: string) => (
+    <Row title={title} hint={hint}>
+      <Switch label={title} checked={!!prefs[key]} onChange={(v) => save({ [key]: v })} />
+    </Row>
+  )
+  const nav = { collapsed: false, hidden: [] as string[], ...info.ui?.nav }
+  const shortcuts = info.ui?.shortcuts ?? {}
+
+  return (
+    <Page title="Settings" subtitle={`Simple Vault ${info.version}${info.portable ? ' · portable' : ''}`}>
+      <div className="mx-auto max-w-2xl space-y-3">
+        <Card title="Appearance">
+          <Row title="Theme">
+            <Segmented<ThemePref>
+              label="Theme"
+              value={theme}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+                { value: 'system', label: 'System' },
+              ]}
+              onChange={(t) => {
+                setTheme(t)
+                applyTheme(t)
+              }}
+            />
+          </Row>
+          <div className="py-2.5">
+            <Slider label="Size %" value={Math.round((info.ui?.scale ?? 1) * 100)} min={80} max={150} onChange={(n) => setUi({ scale: n / 100 })} />
+          </div>
+          <details className="py-2">
+            <summary className="cursor-pointer text-[13px] font-medium">Sidebar entries</summary>
+            <div className="mt-2 grid grid-cols-2 gap-1">
+              {PAGES.filter((p) => !['dashboard', 'settings'].includes(p.id)).map((p) => (
+                <label key={p.id} className="flex items-center gap-2 text-[12.5px]">
+                  <input
+                    type="checkbox"
+                    checked={!nav.hidden.includes(p.id)}
+                    onChange={(e) => setUi({ nav: { ...nav, hidden: e.target.checked ? nav.hidden.filter((h) => h !== p.id) : [...nav.hidden, p.id] } })}
+                  />
+                  {p.label}
+                </label>
+              ))}
+            </div>
+          </details>
+        </Card>
+
+        <Card title="Privacy">
+          <Row title="Clear the clipboard after (seconds)" hint="0 leaves copied secrets on the clipboard. Clipboard managers may keep their own history.">
+            <input
+              key={prefs.clipboard_seconds}
+              aria-label="Clipboard clear seconds"
+              type="number"
+              min={0}
+              max={3600}
+              className={cx(inputCls, '!w-24')}
+              defaultValue={prefs.clipboard_seconds}
+              onBlur={(e) => {
+                const n = Math.min(3600, Math.max(0, Math.trunc(Number(e.target.value)) || 0))
+                if (n !== prefs.clipboard_seconds) void save({ clipboard_seconds: n })
+              }}
+            />
+          </Row>
+          {toggle(
+            'content_protection',
+            'Keep the window out of screenshots',
+            info.platform === 'linux' ? 'Linux offers applications no way to do this, so it has no effect here.' : 'Uses the system’s window protection. It cannot stop a camera or all capture tools.'
+          )}
+          <Row title="Privacy mode" hint="Blur the window whenever it is not in front.">
+            <Switch label="Privacy mode" checked={!!info.ui?.privacy} onChange={(privacy) => setUi({ privacy })} />
+          </Row>
+        </Card>
+
+        <Card title="Window">{toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')}</Card>
+
+        <Card title="Keyboard shortcuts">
+          {allCommands()
+            .filter((c) => !c.id.startsWith('page:') || shortcutFor(c.id))
+            .map((c) => (
+              <Row key={c.id} title={c.label}>
+                {recording === c.id ? (
+                  <input
+                    autoFocus
+                    aria-label={`New shortcut for ${c.label}`}
+                    className={cx(inputCls, '!w-40')}
+                    placeholder="Press keys…"
+                    onBlur={() => setRecording(null)}
+                    onKeyDown={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      if (e.key === 'Escape') return setRecording(null)
+                      const combo = eventToShortcut(e)
+                      if (!/^(Mod|Alt|F\d)/.test(combo) || /(Control|Alt|Meta|Shift)$/.test(combo)) return
+                      void setUi({ shortcuts: { ...shortcuts, [c.id]: combo } })
+                      setRecording(null)
+                    }}
+                  />
+                ) : (
+                  <>
+                    {shortcutFor(c.id) && <Kbd>{formatShortcut(shortcutFor(c.id))}</Kbd>}
+                    <Btn size="sm" variant="ghost" onClick={() => setRecording(c.id)}>
+                      Change
+                    </Btn>
+                  </>
+                )}
+              </Row>
+            ))}
+          {Object.keys(shortcuts).length > 0 && (
+            <Btn size="sm" variant="ghost" onClick={() => setUi({ shortcuts: {} })}>
+              Restore defaults
+            </Btn>
+          )}
+        </Card>
+      </div>
+    </Page>
+  )
+}

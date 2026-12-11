@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/crypto", "crates/core"]
+members = ["crates/crypto", "crates/core", "crates/platform", "crates/shell", "src-tauri", "reader"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,9 +12,13 @@ repository = "https://github.com/fleetwoodjohnr/simple-vault"
 [workspace.dependencies]
 simple-vault-crypto = { path = "crates/crypto" }
 simple-vault-core = { path = "crates/core" }
+simple-vault-platform = { path = "crates/platform" }
+simple-vault-shell = { path = "crates/shell" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 zeroize = { version = "1", features = ["derive", "serde"] }
 
 [workspace.lints.rust]

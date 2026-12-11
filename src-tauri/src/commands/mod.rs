@@ -1,0 +1,8 @@
+//! IPC adapters. The window is untrusted: arguments are validated here or by the core, secrets
+//! are returned only when one field is explicitly revealed, and errors cross as
+//! `{ code, message }`.
+
+pub mod backups;
+pub mod files;
+pub mod items;
+pub mod vaults;

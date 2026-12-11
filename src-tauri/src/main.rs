@@ -1,0 +1,227 @@
+// Prevents an extra console window on Windows in release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod state;
+
+use simple_vault_core::config::Prefs;
+use simple_vault_core::paths::AppPaths;
+use simple_vault_shell::ops::Ops;
+use simple_vault_shell::packages::Packages;
+use simple_vault_shell::picks::{Picks, from_args};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
+
+use state::AppState;
+
+fn fatal(what: &str, e: impl std::fmt::Display) -> ! {
+    eprintln!("simple-vault: {what}: {e}");
+    std::process::exit(1);
+}
+
+pub fn apply_window_prefs(app: &AppHandle, prefs: &Prefs) {
+    if let Some(window) = app.get_webview_window("main") {
+        // Windows and macOS keep protected windows out of screenshots; Linux has no equivalent.
+        let _ = window.set_content_protected(prefs.content_protection);
+    }
+}
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// Opens files named on a command line (also from a second launch).
+fn receive(app: &AppHandle, args: Vec<String>, cwd: &std::path::Path) {
+    if app.state::<Picks>().push_incoming(from_args(args, cwd)) {
+        let _ = app.emit("incoming", ());
+    }
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItemBuilder::with_id("open", "Open Simple Vault").build(app)?;
+    let generate = MenuItemBuilder::with_id("generate", "Generate a password").build(app)?;
+    let search = MenuItemBuilder::with_id("search", "Quick search").build(app)?;
+    let lock = MenuItemBuilder::with_id("lock", "Lock all vaults").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
+    let menu = MenuBuilder::new(app).items(&[&open, &search, &generate]).separator().items(&[&lock, &quit]).build()?;
+    let mut builder = TrayIconBuilder::with_id("tray").menu(&menu).tooltip("Simple Vault");
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "quit" => app.exit(0),
+            "lock" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || state::lock(&app, None, "manual"));
+            }
+            id => {
+                show(app);
+                let _ = app.emit("command", id.to_string());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn main() {
+    #[cfg(not(debug_assertions))]
+    simple_vault_platform::harden_process();
+    let paths =
+        AppPaths::from_env().and_then(|p| p.ensure().map(|()| p)).unwrap_or_else(|e| fatal("cannot prepare application directories", e));
+
+    let app = tauri::Builder::default()
+        // Must be first, so a second launch hands its files to this one.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            show(app);
+            receive(app, args, std::path::Path::new(&cwd));
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState::new(paths))
+        .manage(Picks::default())
+        .manage(Ops::default())
+        .manage(Packages::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            apply_window_prefs(&handle, &handle.state::<AppState>().config().prefs);
+            if let Err(e) = tray(&handle) {
+                eprintln!("simple-vault: no system tray: {e}");
+            }
+            state::watch_session(handle.clone());
+            state::watch_idle(handle.clone());
+            let cwd = std::env::current_dir().unwrap_or_default();
+            receive(&handle, std::env::args().collect(), &cwd);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            let app = window.app_handle().clone();
+            match event {
+                WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => {
+                    let picked = app.state::<Picks>().add(paths.clone());
+                    let _ = app.emit("dropped", (picked, position.x, position.y));
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if app.state::<AppState>().config().prefs.close_to_tray {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        tauri::async_runtime::spawn_blocking(move || state::lock(&app, None, "closed"));
+                    }
+                }
+                WindowEvent::Focused(false) => {
+                    let _ = app.emit("blurred", ());
+                    if window.is_minimized().unwrap_or(false) {
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let state = app.state::<AppState>();
+                            let ids: Vec<String> = state
+                                .open_ids()
+                                .into_iter()
+                                .filter(|id| state.with(id, |v| Ok(v.catalog.settings.lock_on_minimize)).unwrap_or(false))
+                                .collect();
+                            if !ids.is_empty() {
+                                state::lock(&app, Some(ids), "minimized");
+                            }
+                        });
+                    }
+                }
+                _ => {}
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            simple_vault_shell::picks::pick,
+            simple_vault_shell::picks::take_incoming,
+            simple_vault_shell::ops::cancel_op,
+            simple_vault_shell::packages::package_peek,
+            simple_vault_shell::packages::package_open,
+            simple_vault_shell::packages::package_close,
+            simple_vault_shell::packages::package_verify,
+            simple_vault_shell::packages::package_extract,
+            simple_vault_shell::packages::package_preview,
+            simple_vault_shell::packages::package_change_password,
+            simple_vault_shell::packages::package_edit,
+            commands::vaults::app_info,
+            commands::vaults::activity,
+            commands::vaults::vault_verify_recovery,
+            commands::vaults::recovery_save,
+            commands::vaults::set_prefs,
+            commands::vaults::set_ui,
+            commands::vaults::vault_create,
+            commands::vaults::vault_add,
+            commands::vaults::vault_forget,
+            commands::vaults::vault_style,
+            commands::vaults::vault_peek,
+            commands::vaults::vault_unlock,
+            commands::vaults::vault_unlock_recovery,
+            commands::vaults::vault_lock,
+            commands::vaults::vault_overview,
+            commands::vaults::vault_set_settings,
+            commands::vaults::vault_change_password,
+            commands::vaults::vault_new_recovery,
+            commands::vaults::vault_remove_slot,
+            commands::vaults::vault_rotate,
+            commands::vaults::vault_check,
+            commands::vaults::vault_log,
+            commands::vaults::keyfile_new,
+            commands::vaults::benchmark,
+            commands::items::items_list,
+            commands::items::item_detail,
+            commands::items::item_reveal,
+            commands::items::item_reveal_history,
+            commands::items::item_copy,
+            commands::items::copy_text,
+            commands::items::item_save,
+            commands::items::item_bulk,
+            commands::items::item_duplicate,
+            commands::items::item_trash,
+            commands::items::item_purge,
+            commands::items::transfer,
+            commands::items::search,
+            commands::items::item_otp,
+            commands::items::item_otp_next,
+            commands::items::qr_read,
+            commands::items::password_generate,
+            commands::items::password_strength,
+            commands::items::item_attach,
+            commands::items::attachment_export,
+            commands::items::item_detach,
+            commands::items::open_website,
+            commands::items::templates_list,
+            commands::items::template_save,
+            commands::items::template_delete,
+            commands::files::files_list,
+            commands::files::folder_new,
+            commands::files::node_rename,
+            commands::files::node_details,
+            commands::files::node_move,
+            commands::files::node_duplicate,
+            commands::files::node_trash,
+            commands::files::node_purge,
+            commands::files::files_import,
+            commands::files::files_export,
+            commands::files::file_preview,
+            commands::files::file_versions,
+            commands::files::version_restore,
+            commands::files::version_delete,
+            commands::files::files_duplicates,
+            commands::files::package_create,
+            commands::backups::backup_now,
+            commands::backups::backup_plan_set,
+            commands::backups::backup_run_due,
+            commands::backups::backup_list,
+            commands::backups::backup_inspect,
+            commands::backups::backup_restore,
+        ])
+        .build(tauri::generate_context!())
+        .unwrap_or_else(|e| fatal("cannot start the user interface", e));
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            state::lock(app, None, "exit");
+        }
+    });
+}

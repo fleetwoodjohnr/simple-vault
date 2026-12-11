@@ -1,0 +1,212 @@
+"""The 15 acceptance steps of the specification, on the real apps. Step 1 (install) and step 15
+(verified update) are covered by the release rehearsal, not here.
+
+Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
+import filecmp, os, sys, time
+
+from wd import Session
+
+app, reader, shots, work, pickfile = sys.argv[1:6]
+PASSWORD = "correct horse battery staple 2026"
+NEW_PASSWORD = "a different long passphrase, also 2026"
+PACKAGE_PASSWORD = "package password for the other computer"
+
+
+def button(text):
+    return f"//button[normalize-space(.)='{text}']"
+
+
+def labelled(label, tag="*"):
+    return f"//{tag}[@aria-label='{label}']"
+
+
+def field(label):
+    return f"//*[self::input or self::textarea][@aria-label='{label}']"
+
+
+def says(text):
+    """The innermost element showing the text, however React split it into text nodes."""
+    return f"//*[contains(normalize-space(.), '{text}') and not(*[contains(normalize-space(.), '{text}')])]"
+
+
+def pick(*paths):
+    """What the next native file dialog will answer."""
+    with open(pickfile, "w") as f:
+        f.write("\n".join(paths) + "\n")
+
+
+def step(n, what):
+    print(f"step {n}: {what}", flush=True)
+
+
+# ----- test data -----
+source = os.path.join(work, "source")
+folder = os.path.join(source, "Documents")
+os.makedirs(os.path.join(folder, "nested"), exist_ok=True)
+files = {"notes.md": "# Plans\n\nSecret **plans** inside.\n", "nested/data.csv": "a,b\n1,2\n"}
+for name, text in files.items():
+    open(os.path.join(folder, name), "w").write(text)
+single = os.path.join(source, "letter.txt")
+open(single, "w").write("Dear reader\n")
+package = os.path.join(work, "Documents.svpack")
+backup = os.path.join(work, "vault.svbackup")
+extracted = os.path.join(work, "extracted")
+exported = os.path.join(work, "exported")
+os.makedirs(extracted)
+os.makedirs(exported)
+
+s = Session(app, shots)
+
+step(2, "create a password vault")
+s.wait(says("Welcome to Simple Vault"))
+s.shot("01-welcome")
+s.click(button("Create a vault"))
+s.type_into(field("Name"), "Personal")
+s.type_into(field("Master password"), PASSWORD)
+s.type_into(field("Confirm master password"), PASSWORD)
+step(3, "select an encryption profile")
+s.click("//button[@role='radio'][normalize-space(.)='Balanced']")
+s.shot("02-new-vault")
+s.click(button("Create vault"))
+code = s.text("//*[@data-testid='recovery-code']")
+assert len(code.replace("-", "")) == 32, code
+s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
+s.click(button("I have stored it"))
+
+step(5, "generate a password")
+s.click(labelled("Passwords", "button"))
+s.click(button("New"))
+s.type_into(field("Title"), "Example account")
+s.type_into(field("Username"), "alice@example.com")
+s.click(labelled("Generator"))
+s.shot("03-generator")
+s.click(button("Use"))
+step(4, "store and retrieve passwords")
+s.type_into(field("Website"), "https://example.com")
+s.click(button("Save"))
+s.click(labelled("Show Password"))
+secret = s.text("//dt[normalize-space(.)='Password']/following-sibling::dd")
+assert len(secret) == 20 and "•" not in secret, secret
+s.shot("04-record")
+s.click(labelled("Copy Password"))
+s.wait(says("Password copied"))
+
+step(6, "import files and folders")
+s.click(labelled("Folders", "button"))
+pick(folder)
+s.click(labelled("Add a folder"))
+s.wait(button("Documents"))
+pick(single)
+s.click(button("Add files"))
+s.wait(says("letter.txt"))
+
+step(7, "browse encrypted files")
+s.click("//button[.//span[normalize-space(.)='Documents']]")
+s.click("//button[.//span[normalize-space(text())='notes.md']]")
+s.wait("//*[@role='dialog']//strong[normalize-space(.)='plans']")
+s.shot("05-preview")
+s.keys("")
+s.click(button("Vault"))
+
+step(8, "export an independent encrypted folder package")
+s.click(labelled("Select Documents"))
+s.click(button("Package"))
+s.type_into(field("Package password"), PACKAGE_PASSWORD)
+s.type_into(field("Confirm package password"), PACKAGE_PASSWORD)
+s.shot("06-encrypt")
+pick(package)
+s.click(button("Create encrypted package…"))
+s.wait(says("Created and verified"), 120)
+assert os.path.getsize(package) > 0
+assert b"notes.md" not in open(package, "rb").read(), "file names must not be readable"
+s.close()
+
+step(9, "open the package on another computer (Simple Vault Reader)")
+r = Session(reader, shots, [package])
+r.type_into(field("Package password"), "wrong password")
+r.click(button("Open"))
+r.wait("//*[@role='alert']")
+assert not r.els(says("Documents/")) and not r.els("//li//button[normalize-space(.)='Documents']")
+step(10, "open it with the password")
+r.type_into(field("Package password"), PACKAGE_PASSWORD)
+r.click(button("Open"))
+r.wait("//li//button[normalize-space(.)='Documents']", 120)
+r.shot("07-reader")
+step(11, "extract one file and all files")
+r.click("//li//button[normalize-space(.)='Documents']")
+r.click(labelled("Select notes.md"))
+pick(exported)
+r.click(button("Extract 1 selected"))
+r.wait(says("Extracted 1 file"), 60)
+assert filecmp.cmp(os.path.join(folder, "notes.md"), os.path.join(exported, "Documents", "notes.md"), shallow=False)
+r.click(button("Package"))
+pick(extracted)
+r.click(button("Extract all"))
+r.wait(says("Extracted 2 files"), 60)
+for name in files:
+    assert filecmp.cmp(os.path.join(folder, name), os.path.join(extracted, "Documents", name), shallow=False), name
+r.close()
+
+s = Session(app, shots)
+step(14, "locked on start; nothing visible")
+s.wait(field("Master password"))
+assert not s.els(says("Example account"))
+s.shot("08-locked")
+s.type_into(field("Master password"), PASSWORD)
+s.click(button("Unlock"))
+s.wait(says("In this vault"), 120)
+s.shot("09-dashboard")
+
+step(12, "create and restore an encrypted backup")
+s.click(labelled("Vaults", "button"))
+s.click(button("Back up…"))
+pick(backup)
+s.click(button("Save…"))
+s.wait(says("Backed up to"), 120)
+s.keys("")
+s.click(button("Restore backup…"))
+pick(backup)
+s.click(button("Backup file…"))
+s.type_into(field("Backup password"), PASSWORD)
+s.click(button("Check and preview"))
+s.wait(says("Every part is intact"), 120)
+s.type_into(field("Name for the restored vault"), "Restored")
+s.shot("10-restore")
+s.click(button("Restore"))
+s.wait(field("Master password"), 120)
+s.type_into(field("Master password"), PASSWORD)
+s.click(button("Unlock"))
+s.wait(says("Restored"), 120)
+s.click(labelled("All Items", "button"))
+s.wait(says("Example account"))
+
+step(13, "change the master password")
+s.click(labelled("Security Center", "button"))
+s.click(button("Change password…"))
+s.type_into(field("Current master password"), PASSWORD)
+s.type_into(field("New master password"), NEW_PASSWORD)
+s.type_into(field("Confirm new master password"), NEW_PASSWORD)
+s.click(button("Change password"))
+s.wait(says("Master password changed"), 120)
+s.shot("11-security")
+
+step(14, "lock and prevent access")
+s.click(labelled("Lock all vaults"))
+s.click(labelled("All Items", "button"))
+s.wait(field("Master password"))
+assert not s.els(says("Example account"))
+s.type_into(field("Master password"), PASSWORD)
+s.click(button("Unlock"))
+s.wait("//*[@role='alert']", 60)
+assert not s.els(says("Example account"))
+s.type_into(field("Master password"), NEW_PASSWORD)
+s.click(button("Unlock"))
+s.wait(says("Example account"), 120)
+
+s.click(labelled("Settings", "button"))
+s.click("//button[@role='radio'][normalize-space(.)='Dark']")
+s.shot("12-settings-dark")
+s.click(labelled("Dashboard", "button"))
+s.shot("13-dashboard-dark")
+s.close()
+print("all steps passed")
