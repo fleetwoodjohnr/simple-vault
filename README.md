@@ -3,8 +3,9 @@
 A local-first password manager and encrypted file vault for the desktop. No account, no cloud
 service, no telemetry.
 
-**Status: 0.x pre-release.** Simple Vault has **not** had an independent security audit. Keep
-another copy of anything you cannot afford to lose.
+**Status: 1.0.** Simple Vault has **not** had an independent security audit. Keep another copy
+of anything you cannot afford to lose. Parts marked *experimental* below are less proven than
+the rest.
 
 ## What works today
 
@@ -27,7 +28,7 @@ another copy of anything you cannot afford to lose.
 | Windows Hello | **Experimental, never run on a computer with Hello.** An extra way to unlock on that computer; the master password keeps working. Windows only |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
-| Updates | Signed releases. The AppImage updates itself (checked from 0.1.0 to 0.1.1 as published, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
+| Updates | Signed releases. The AppImage updates itself (checked with published releases from 0.1.0 onward, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
 
 **Not there yet:** drives on Windows and macOS, biometrics on Linux and macOS, and requiring a security key in addition to the
 password. See [ROADMAP.md](ROADMAP.md).
@@ -44,7 +45,7 @@ Download from [Releases](https://github.com/fleetwoodjohnr/simple-vault/releases
 
 Automated end-to-end tests run on Linux x86_64 only: Fedora (development) and Ubuntu 22.04 (CI).
 The published AppImage is also installed, used and updated on Ubuntu 22.04; on Fedora it
-has only been checked to start. The `.deb` and `.rpm` packages of 0.2.0 were installed, and the
+has only been checked to start. The published `.deb` and `.rpm` packages are installed, and the
 program started without a window, on Ubuntu 22.04 and 24.04, Debian 13 and Fedora 43. The Arch
 package and Flatpak bundle are best-effort and untested. Windows and macOS builds are compiled and unit-tested by CI and have **never been run
 by a person**. There are no code-signing certificates: Windows and macOS will warn that the

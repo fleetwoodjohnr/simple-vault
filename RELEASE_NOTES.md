@@ -1,18 +1,25 @@
-Pre-release of Simple Vault. **Not independently audited**: keep another copy of anything
-important.
+The first stable release of Simple Vault: a password manager and encrypted file vault that
+works entirely on your computer. No account, no cloud service, no telemetry.
 
-New in 0.4.0:
+**It has not had an independent security audit.** Keep another copy of anything you cannot
+afford to lose, and keep your recovery key: without it or your password, nobody can open a
+vault.
 
-- A drive can now be opened to **allow saving** (read-only is still the default). A saved file
-  becomes a new version and deleted files go to the vault's Trash. Limits worth knowing:
-  - 256 MB per file, as a file being saved is held in memory.
-  - Locking, sleep and screen lock discard whatever a program has not finished saving.
-  - Your file manager's "Move to Trash" is refused; choose to delete instead.
-  - Not yet tried with particular editors. Some save by renaming the old file aside, which leaves
-    its earlier versions in the Trash.
+- Passwords, cards, identities, notes and keys, with a generator, one-time codes, imports from
+  other password managers and health checks.
+- Encrypted files and folders, password-protected packages that the free Simple Vault Reader
+  opens, and backups that are verified before a restore.
+- On Linux, a vault's files as a drive, read-only or allowing saves.
+- Signed updates.
 
-Experimental: Windows Hello and security-key unlock (never used on real hardware), the browser
-extension, and WebDAV and S3 sync.
+Since 0.4.0: a new icon (a safe's combination dial) with steel-grey highlights.
 
-Tested (automated) on Linux x86_64 only. Windows and macOS builds are unsigned and have not been
-run by a person.
+**Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser
+extension (Linux, tried only in Chromium), and unlock with a security key or Windows Hello
+(never used on real hardware).
+
+**Not included:** drives on Windows and macOS, and fingerprint or face unlock on Linux and macOS.
+
+Tested (automated) on Linux x86_64. Windows and macOS builds are unsigned, so your system will
+warn about an unknown publisher, and they have not been run by a person. Linux on ARM, the Arch
+package and the Flatpak are untested.

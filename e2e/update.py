@@ -33,7 +33,7 @@ issued = [now - 1000]
 def publish(version="0.1.1", expires=None, key="test", tamper=False, digest=good_hash):
     """Writes release information, each newer than the last."""
     issued[0] += 1
-    meta = {"version": version, "channel": "beta", "issued": issued[0], "expires": expires or now + 86400,
+    meta = {"version": version, "channel": "stable", "issued": issued[0], "expires": expires or now + 86400,
             "min_version": "0.1.0", "artifacts": {NAME: digest}}
     path = f"{www}/release-meta.json"
     open(path, "w").write(json.dumps(meta))
