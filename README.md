@@ -21,12 +21,14 @@ another copy of anything you cannot afford to lose.
 | Command line | `simple-vault-cli` (in the portable archives): create, unlock, encrypt, package, verify, back up, restore, generate; passwords are prompted, never arguments |
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested only against a stand-in server, **not a real one**. A folder synced by another program also works |
+| Security keys | **Experimental, never used with a real key.** A FIDO2 key with a PIN (`hmac-secret`) as an extra way to unlock; the master password keeps working. Linux only, not in the Flatpak |
 | Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak or Snap cannot use it. Not in any extension store |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
 | Updates | Signed releases. The AppImage updates itself (checked from 0.1.0 to 0.1.1 as published, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
 
-**Not there yet:** virtual drives, biometrics and security keys. See [ROADMAP.md](ROADMAP.md).
+**Not there yet:** virtual drives, biometrics, and requiring a security key in addition to the
+password. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 

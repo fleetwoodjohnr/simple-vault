@@ -1,7 +1,8 @@
 # Building
 
 Needs Rust (stable), Node 24, and the [Tauri system packages](https://tauri.app/start/prerequisites/)
-(Linux: WebKitGTK 4.1, GTK 3, librsvg; Ayatana AppIndicator for the tray).
+(Linux: WebKitGTK 4.1, GTK 3, librsvg; Ayatana AppIndicator for the tray; the udev headers for
+security keys).
 
 ```sh
 npm ci

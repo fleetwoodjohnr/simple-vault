@@ -101,7 +101,11 @@ function AskDialog() {
         {ask.kind === 'confirm' && <p className="text-[13px] leading-relaxed text-text-2">{ask.body}</p>}
         {ask.kind === 'text' && (
           <Field label={ask.label}>
-            <input aria-label={ask.label} autoFocus className={inputCls} value={text} onChange={(e) => setText(e.target.value)} />
+            {ask.secret ? (
+              <PasswordInput label={ask.label} value={text} onChange={setText} autoFocus />
+            ) : (
+              <input aria-label={ask.label} autoFocus className={inputCls} value={text} onChange={(e) => setText(e.target.value)} />
+            )}
           </Field>
         )}
         {ask.kind === 'auth' && (

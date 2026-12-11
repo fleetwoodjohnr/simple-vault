@@ -5,6 +5,7 @@
 - Experimental sync to WebDAV or S3-compatible storage.
 - Experimental browser extension (Linux): fill, save and update logins, one-time codes.
 - Locking no longer waits for a long operation to finish.
+- Experimental unlock with a FIDO2 security key (Linux), never yet used with a real one.
 - Vaults in folders shared between computers pick up each other's changes, and keyring
   unlock is kept per computer.
 

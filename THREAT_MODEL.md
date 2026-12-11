@@ -27,6 +27,7 @@ keys, update signing keys.
 | Hostile package (traversal, links, bombs, huge headers) | Path rules, no link extraction, bounded headers and KDF, declared sizes enforced | Parser bugs. Parsers are fuzzed |
 | Symlinks in imported folders | Never followed; reported as skipped | — |
 | Dishonest or breached sync server | Only ciphertext is stored there; everything received is authenticated before use; HTTPS only; redirects not followed | It sees object counts, sizes and times, and can delete, withhold, or hand a new computer an older state, including a header with an old password. Rotate keys if a password leaked. Locking during a sync shows the lock screen at once, but if a request is stalled the keys are dropped only when it ends or times out (up to 30 minutes) |
+| Lost or borrowed security key | The slot always needs the key and its PIN; keys block themselves after repeated wrong PINs | Untested with real keys. Anyone with the key, its PIN and the vault can open it without the password |
 | Interrupted write or crash | Temp file, fsync, rename; immutable objects; kept snapshots | Hardware that lies about fsync |
 | Two processes writing one vault | Per-vault lock file; sync merges concurrent snapshots | Network filesystems with broken locking |
 | Memory, swap, core dumps | Zeroization, core dumps disabled, secrets kept out of logs | Copies in webview, OS and library memory; hibernation files |

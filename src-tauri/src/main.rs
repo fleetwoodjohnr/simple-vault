@@ -303,6 +303,9 @@ fn main() {
             commands::browser::browser_set,
             commands::browser::browser_pair_answer,
             commands::browser::browser_unpair,
+            commands::fido::security_key_available,
+            commands::fido::vault_enable_security_key,
+            commands::fido::vault_unlock_security_key,
             commands::update::update_check,
             commands::update::update_install,
         ])

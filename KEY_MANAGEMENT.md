@@ -33,6 +33,12 @@ recovery key ───────────────┘                   
 | Recovery key | 32-character code | Opens the vault alone, without password or keyfile |
 | System keyring (off by default) | being signed in to the account that turned it on | See below |
 
+**Security-key unlock** (experimental, Linux, never yet used with a real key) adds a keyslot
+opened by a FIDO2 key's `hmac-secret` and its PIN, without the password or keyfile. Enrolling
+touches the key three times: once to make the credential and twice to check that it repeats its
+answer. The key's credential is not removed when you remove the slot; it takes no space on keys
+that do not store it. Rotating keys removes the slot.
+
 **System keyring unlock** stores a random key in the operating system's credential store
 (Secret Service, Credential Manager or Keychain), which opens its own keyslot without the
 password or keyfile. It is not biometric: anyone using your signed-in account, and any program

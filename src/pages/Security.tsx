@@ -7,7 +7,7 @@ import { date, dateTime, kdfText } from '../lib/format'
 import type { Auth, Event, Picked, Report, Settings, SlotInfo, Strength } from '../lib/types'
 import { Btn, Field, IconBtn, Modal, Switch, inputCls, cx } from '../ui'
 import { Card, KeyfilePicker, NewPassword, Page, Row, StrengthPicker } from '../app/shared'
-import { askAuth, askText, confirm, currentVault, go, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
+import { askAuth, askSecret, askText, confirm, currentVault, go, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
 import { BackupDialog } from './Vaults'
 import { Health } from './Health'
 import { Sync } from './Sync'
@@ -49,6 +49,8 @@ export function Security() {
   const [backup, setBackup] = useState(false)
   const [report, setReport] = useState<Report | null>(null)
   const [log, setLog] = useState<Event[] | null>(null)
+  const [securityKeys, setSecurityKeys] = useState(false)
+  useEffect(() => void api.securityKeyAvailable().then(setSecurityKeys, () => {}), [])
   /** Whether a keyring service answers; unknown until asked. */
   const [keyring, setKeyring] = useState<boolean | null>(null)
   useEffect(() => {
@@ -103,6 +105,15 @@ export function Security() {
     const auth = await askAuth('Confirm removal')
     if (auth) await mutate(() => api.vaultRemoveSlot(vault.id, auth, slot.id))
   }
+  const addSecurityKey = async () => {
+    const auth = await askAuth('Add a security key')
+    if (!auth) return
+    const pin = await askSecret('Add a security key', 'PIN of the security key')
+    if (!pin) return
+    toast('Touch the security key each time it blinks: three times.', 'success')
+    await mutate(async () => (await api.vaultEnableSecurityKey(vault.id, auth, pin), toast('Security key added.', 'success')))
+  }
+
   const enableKeyring = async () => {
     const auth = await askAuth('Turn on system keyring unlock')
     if (auth) await mutate(() => api.vaultEnableKeyring(vault.id, auth))
@@ -156,6 +167,16 @@ export function Security() {
                 </IconBtn>
               </Row>
             ))}
+          {securityKeys && (
+            <Row
+              title="Security key unlock"
+              hint="Experimental: never yet used with a real security key. Adds a way to open this vault with a FIDO2 key and its PIN. The master password keeps working."
+            >
+              <Btn size="sm" onClick={() => run(addSecurityKey)}>
+                Add…
+              </Btn>
+            </Row>
+          )}
           {!overview.slots.some((x) => x.kind === 'device' && x.here) && (
             <Row
               title="System keyring unlock"

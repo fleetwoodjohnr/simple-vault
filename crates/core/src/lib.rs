@@ -8,6 +8,7 @@ pub mod config;
 #[cfg(test)]
 mod damaged;
 pub mod export;
+pub mod fido;
 pub mod files;
 pub mod generate;
 pub mod health;

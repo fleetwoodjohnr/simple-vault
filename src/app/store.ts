@@ -12,7 +12,7 @@ export interface Progress { op: number; label: string; done: number; total: numb
 
 export type Ask =
   | { kind: 'confirm'; title: string; body: string; action: string; danger?: boolean; resolve: (v: boolean) => void }
-  | { kind: 'text'; title: string; label: string; initial: string; resolve: (v: string | null) => void }
+  | { kind: 'text'; title: string; label: string; initial: string; secret?: boolean; resolve: (v: string | null) => void }
   | { kind: 'auth'; title: string; keyfile: boolean; resolve: (v: Auth | null) => void }
   | { kind: 'choose'; title: string; options: { value: string; label: string }[]; resolve: (v: string | null) => void }
 
@@ -171,6 +171,9 @@ export const confirm = (title: string, body: string, action: string, danger = fa
   new Promise<boolean>((resolve) => set({ ask: { kind: 'confirm', title, body, action, danger, resolve } }))
 export const askText = (title: string, label: string, initial = '') =>
   new Promise<string | null>((resolve) => set({ ask: { kind: 'text', title, label, initial, resolve } }))
+/** Like `askText`, but masked. */
+export const askSecret = (title: string, label: string) =>
+  new Promise<string | null>((resolve) => set({ ask: { kind: 'text', title, label, initial: '', secret: true, resolve } }))
 export const askAuth = (title: string) =>
   new Promise<Auth | null>((resolve) => set({ ask: { kind: 'auth', title, keyfile: !!get().overview?.keyfile, resolve } }))
 export const choose = (title: string, options: { value: string; label: string }[]) =>

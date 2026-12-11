@@ -7,7 +7,7 @@ import type { Picked, VaultPeek } from '../lib/types'
 import { Btn, Field, inputCls } from '../ui'
 import { Logo } from './Logo'
 import { Card, KeyfilePicker, PasswordInput } from './shared'
-import { currentVault, refresh, run, set, toast } from './store'
+import { askSecret, currentVault, refresh, run, set, toast } from './store'
 
 export function Unlock() {
   const vault = currentVault()
@@ -17,6 +17,8 @@ export function Unlock() {
   const [recovery, setRecovery] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [securityKeys, setSecurityKeys] = useState(false)
+  useEffect(() => void api.securityKeyAvailable().then(setSecurityKeys, () => {}), [])
 
   useEffect(() => {
     if (vault?.available) void run(async () => setPeek(await api.vaultPeek(vault.id)))
@@ -54,17 +56,25 @@ export function Unlock() {
     }
   }
 
-  const withKeyring = async () => {
+  /** Unlocking by something other than a typed password or recovery key. */
+  const other = async (unlock: () => Promise<string[]>) => {
     setBusy(true)
     setError('')
     try {
-      const warnings = await api.vaultUnlockKeyring(vault.id)
+      const warnings = await unlock()
       await refresh()
       warnings.forEach((w) => toast(w, 'error'))
     } catch (err) {
       setError(errorMessage(err))
+    } finally {
       setBusy(false)
     }
+  }
+  const withSecurityKey = async () => {
+    const pin = await askSecret('Unlock with a security key', 'PIN of the security key')
+    if (!pin) return
+    toast('Touch the security key when it blinks.', 'success')
+    await other(() => api.vaultUnlockSecurityKey(vault.id, pin))
   }
 
   const hasRecovery = peek?.slots.some((s) => s.kind === 'recovery')
@@ -91,8 +101,13 @@ export function Unlock() {
           {busy ? 'Unlocking…' : 'Unlock'}
         </Btn>
         {peek?.slots.some((s) => s.kind === 'device' && s.here) && (
-          <Btn type="button" className="w-full" disabled={busy} onClick={() => void withKeyring()}>
+          <Btn type="button" className="w-full" disabled={busy} onClick={() => void other(() => api.vaultUnlockKeyring(vault.id))}>
             Unlock with the system keyring
+          </Btn>
+        )}
+        {securityKeys && peek?.slots.some((s) => s.kind === 'fido2') && (
+          <Btn type="button" className="w-full" disabled={busy} onClick={() => void withSecurityKey()}>
+            Unlock with a security key
           </Btn>
         )}
         {hasRecovery && (

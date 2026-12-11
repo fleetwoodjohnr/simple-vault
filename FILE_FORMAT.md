@@ -47,6 +47,9 @@ Factors, 32 bytes each, in this order:
 3. For a password slot that also requires a security key, its 32-byte `hmac-secret` output
    (`extra` then holds the credential ID).
 
+A `fido2` slot's `extra` is a 32-byte salt followed by the credential ID; its secret is the key's
+`hmac-secret` output for them, with the relying party `simplevault.local` and the PIN used.
+
 `kek = HKDF-SHA256(ikm = factors, salt = salt, info = "simple-vault/kek/v1" ‖ binding)` where
 `binding` is the compact JSON array `[id, kind, kdf-or-null, salt, keyfile, extra]`.
 `wrapped` is a sealed stream with parent key `kek` and context `"keyslot"`.
