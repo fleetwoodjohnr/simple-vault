@@ -4809,6 +4809,7 @@ dependencies = [
  "serde_json",
  "simple-vault-core",
  "simple-vault-platform",
+ "simple-vault-remote",
  "simple-vault-shell",
  "tauri",
  "tauri-build",

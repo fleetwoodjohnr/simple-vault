@@ -5,6 +5,7 @@ Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
 import filecmp, os, subprocess, sys, time
 
 import xkeys
+import dav
 from wd import Session
 
 app, reader, shots, work, pickfile = sys.argv[1:6]
@@ -326,6 +327,38 @@ if os.environ.get("E2E_KEYRING"):
 else:
     s.wait(says("no keyring service is running"), 60)
     s.click(labelled("All Items", "button"))
+
+# Sync: send this vault to a (stand-in) WebDAV server, then fetch it as another computer would.
+address = dav.start()
+
+
+def server_fields():
+    s.type_into(field("Folder address"), address)
+    s.type_into(field("User name"), dav.USER)
+    s.type_into(field("Password for the server"), dav.SECRET)
+
+
+s.click(labelled("Security Center", "button"))
+s.click(button("Set up…"))
+server_fields()
+s.click("//*[@role='dialog']//button[normalize-space(.)='Save']")
+s.type_into("(//*[@role='dialog']//input[@aria-label='Master password'])[last()]", NEW_PASSWORD)
+s.click("//*[@role='dialog']//button[normalize-space(.)='OK']")
+s.wait(says("WebDAV: http://127.0.0.1"), 120)
+s.click(button("Sync now"))
+s.wait(says("file(s) sent"), 120)
+s.shot("12-synced")
+s.click(labelled("Vaults", "button"))
+s.click(button("Download a synced vault…"))
+server_fields()
+s.type_into(field("Name on this computer"), "Fetched")
+s.type_into(field("Master password of the vault"), NEW_PASSWORD)
+s.click("//*[@role='dialog']//button[normalize-space(.)='Download']")
+s.wait(says("Unlock it with its master password"), 120)
+s.type_into(field("Master password"), NEW_PASSWORD)
+s.click(button("Unlock"))
+s.click(labelled("All Items", "button"), 120)
+s.wait(says("Example account"))
 
 # What `simple-vault-cli lock-all` does: a second launch tells the running app to lock.
 def environment_of(program):

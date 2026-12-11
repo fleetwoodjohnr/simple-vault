@@ -21,6 +21,7 @@ export type Dialog =
   | { kind: 'shortcuts' }
   | { kind: 'generator' }
   | { kind: 'new-vault' }
+  | { kind: 'sync-download' }
   | { kind: 'import' }
   | { kind: 'help'; topic: import('./Help').Topic }
   | { kind: 'setup' }

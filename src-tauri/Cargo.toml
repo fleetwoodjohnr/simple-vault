@@ -20,6 +20,7 @@ tray = ["tauri/tray-icon"]
 [dependencies]
 simple-vault-core.workspace = true
 simple-vault-platform.workspace = true
+simple-vault-remote.workspace = true
 simple-vault-shell.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -8,6 +8,7 @@ Simple Vault has no account, analytics, telemetry, crash reporting or server of 
 |---|---|---|---|
 | Update check | Daily by default | An ordinary HTTPS request to GitHub for release files | Settings → Updates |
 | Update download | Only when you confirm it | The same | — |
+| Sync | Only when you set it up and press "Sync now" or "Download a synced vault" | To your own server: encrypted vault files, and the user name and password or key you gave for it | Security Center → Sync |
 | Breach check | Only when you press "Check for known breaches" and confirm | To haveibeenpwned.com: the first five characters of each password's SHA-1 fingerprint, and the program name `simple-vault` | Never automatic |
 
 GitHub and haveibeenpwned.com see your IP address and the request, as any web server does. No

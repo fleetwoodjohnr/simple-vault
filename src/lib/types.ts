@@ -207,3 +207,7 @@ export type Issue = 'weak' | 'reused' | 'duplicate' | 'expired' | 'expiring' | '
 export interface Finding { id: string; title: string; issue: Issue; detail: string }
 export interface Breached { id: string; title: string; count: number }
 export interface Removed { removed: number; kept: [string, string][] }
+export interface RemoteInfo { kind: 'webdav' | 's3'; url: string; username: string; region: string }
+export interface RemoteInput extends RemoteInfo { secret: string }
+export interface SyncReport { downloaded: number; uploaded: number; incomplete: number }
+export interface SyncDownload { remote: RemoteInput; name: string; folder: number | null; password: string; keyfile: number | null }

@@ -50,6 +50,14 @@ const TOPICS = {
       'A backup opens with the password the vault had when the backup was made. Restore always makes a new folder and checks everything first.',
     ],
   },
+  sync: {
+    title: 'Using a vault on two computers',
+    text: [
+      'Put the vault folder somewhere another program already synchronises, or set up Sync in the Security Center with a WebDAV or S3 address (experimental).',
+      'With Sync, press "Sync now" before and after working. On the other computer, choose "Download a synced vault" on the Vaults page.',
+      'Changes made on both sides are kept; a record changed twice appears with a "conflicting copy". Sync is not a backup: keep one as well.',
+    ],
+  },
   recovery: {
     title: 'Recovery key',
     text: [

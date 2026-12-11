@@ -27,6 +27,7 @@ export function Vaults() {
           <Btn onClick={add}>
             <FolderOpen className="size-3.5" /> Add existing…
           </Btn>
+          <Btn onClick={() => set({ dialog: { kind: 'sync-download' } })}>Download a synced vault…</Btn>
           <Btn onClick={() => set({ dialog: { kind: 'restore' } })}>
             <ArchiveRestore className="size-3.5" /> Restore backup…
           </Btn>

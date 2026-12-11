@@ -20,12 +20,12 @@ another copy of anything you cannot afford to lose.
 | Packages | Password-protected `.svpack` / `.svfile`, opened by Simple Vault or the free **Simple Vault Reader** |
 | Command line | `simple-vault-cli` (in the portable archives): create, unlock, encrypt, package, verify, back up, restore, generate; passwords are prompted, never arguments |
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
+| Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested only against a stand-in server, **not a real one**. A folder synced by another program also works |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
 | Updates | Signed releases. The AppImage updates itself (checked from 0.1.0 to 0.1.1 as published, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
 
-**Not there yet:** browser extensions, virtual drives, built-in sync, biometrics and security
-keys. See [ROADMAP.md](ROADMAP.md).
+**Not there yet:** browser extensions, virtual drives, biometrics and security keys. See [ROADMAP.md](ROADMAP.md).
 
 ## Install
 

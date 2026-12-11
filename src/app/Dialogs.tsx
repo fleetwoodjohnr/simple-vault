@@ -7,6 +7,7 @@ import { Btn, Field, IconBtn, Kbd, Modal, Slider, Segmented, Switch, cx, inputCl
 import { allCommands, available, formatShortcut, runCommand, shortcutFor } from './commands'
 import { Export, Import } from './Exchange'
 import { Help, Setup } from './Help'
+import { DownloadVault } from '../pages/Sync'
 import { Card, KeyfilePicker, NewPassword, PasswordInput, Row, StrengthPicker } from './shared'
 import { copied, get, go, refresh, run, runOp, selectVault, set, toast, useApp } from './store'
 
@@ -20,6 +21,7 @@ export function Dialogs() {
       {dialog?.kind === 'shortcuts' && <Shortcuts />}
       {dialog?.kind === 'generator' && <Generator />}
       {dialog?.kind === 'new-vault' && <NewVault />}
+      {dialog?.kind === 'sync-download' && <DownloadVault />}
       {dialog?.kind === 'import' && <Import />}
       {dialog?.kind === 'help' && <Help topic={dialog.topic} />}
       {dialog?.kind === 'setup' && <Setup />}

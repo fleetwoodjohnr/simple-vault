@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Experimental sync to WebDAV or S3-compatible storage.
+- Vaults in folders shared between computers pick up each other's changes, and keyring
+  unlock is kept per computer.
+
 ## 0.1.1
 
 - Optional unlock through the system keyring (off by default).

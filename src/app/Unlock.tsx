@@ -154,6 +154,9 @@ export function Welcome() {
           >
             Open an existing vault…
           </Btn>
+          <Btn variant="ghost" onClick={() => set({ dialog: { kind: 'sync-download' } })}>
+            Download a synced vault…
+          </Btn>
           <Btn variant="ghost" onClick={() => set({ dialog: { kind: 'restore' } })}>
             Restore a backup…
           </Btn>

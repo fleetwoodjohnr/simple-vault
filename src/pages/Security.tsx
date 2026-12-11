@@ -10,6 +10,7 @@ import { Card, KeyfilePicker, NewPassword, Page, Row, StrengthPicker } from '../
 import { askAuth, askText, confirm, currentVault, go, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
 import { BackupDialog } from './Vaults'
 import { Health } from './Health'
+import { Sync } from './Sync'
 
 export interface Advice {
   text: string
@@ -185,6 +186,8 @@ export function Security() {
             </Btn>
           </Row>
         </Card>
+
+        <Sync vault={vault.id} />
 
         <Card title="Locking">
           {number('auto_lock_minutes', 'Lock after idle minutes', '0 turns idle locking off.')}

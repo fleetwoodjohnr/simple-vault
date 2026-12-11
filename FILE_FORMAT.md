@@ -66,7 +66,9 @@ My Vault/
 "SVAULT1\n" ‖ u32 length ‖ JSON body ‖ 32-byte HMAC-SHA256
 ```
 
-Body: `{"format":1,"vault_id":"16 bytes hex","cipher":1,"created":…,"slots":[…]}`.
+Body: `{"format":1,"vault_id":"16 bytes hex","cipher":1,"created":…,"modified":…,"slots":[…]}`.
+`modified` rises with every change to the header, so synchronisation can tell which of two
+headers is newer.
 MAC key: `HKDF-SHA256(master key, salt = vault_id, info = "simple-vault/header-mac/v1")`,
 over every byte before the MAC.
 
@@ -76,12 +78,20 @@ A sealed stream, parent = master key, context `"catalog" ‖ vault_id`, containi
 newest valid generation is the current state. Older snapshots are kept for recovery and for
 merging concurrent changes. Items hold their fields; file nodes hold a name, parent and a
 list of versions, each with `object` (ID), `key` (that object's random parent key), `size`
-and `sha256`.
+and `sha256`. `remote` holds the sync destination, including the server password.
 
 ### Objects
 
 `objects/<first two hex>/<object id>` is a sealed stream with that version's own key and
 context `"object" ‖ object id`.
+
+### Synchronised copy
+
+A WebDAV folder or S3 prefix holds the same three names as a vault folder: `vault.svault`,
+`catalog/` and `objects/`. Objects are uploaded before the snapshot that names them, the
+header last. A downloaded snapshot is used only once every object it names is present with the
+recorded size and digest. Superseded snapshots are deleted; objects never are, so the remote
+only grows. After keys are rotated, an old remote is refused: use an empty folder.
 
 ## Packages: `.svpack` and `.svfile`
 

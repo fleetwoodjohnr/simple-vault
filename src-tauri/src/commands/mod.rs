@@ -8,5 +8,6 @@ pub mod exchange;
 pub mod files;
 pub mod health;
 pub mod items;
+pub mod sync;
 pub mod update;
 pub mod vaults;
