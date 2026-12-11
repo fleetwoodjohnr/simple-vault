@@ -1,5 +1,5 @@
-"""Checks a real release AppImage: first run, a vault and a record, a native file dialog, lock and
-unlock; with NEW_VERSION, a self-update from the published release and that the data survives.
+"""Checks a real release AppImage: first run, a vault and a record, lock and unlock, with NEW_VERSION
+a self-update from the published release that keeps the data, and a native file dialog.
 
 Usage: release.py APPIMAGE SHOTS DISPLAY [NEW_VERSION]"""
 import hashlib, subprocess, sys, time
@@ -52,17 +52,6 @@ s.wait(says("Survives updates"))
 screen("release-record")
 print("  vault and record", flush=True)
 
-# The system file chooser must work in the hardened release build.
-s.click("//button[@aria-label='Files']")
-s.js("setTimeout(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('Add files')).click(), 100)")
-time.sleep(5)
-assert "Add files to the vault" in xkeys.titles(display), "no file chooser appeared"
-screen("release-file-chooser")
-xkeys.press(display, 0xFF1B)  # Escape
-time.sleep(2)
-assert "Add files to the vault" not in xkeys.titles(display), "the file chooser did not close"
-print("  native file chooser", flush=True)
-
 s.click("//button[@aria-label='Lock all vaults']")
 s.click("//button[@aria-label='All Items']")
 s.type_into(field("Master password"), PASSWORD)
@@ -101,5 +90,17 @@ if new:
     screen("release-updated")
     print(f"  updated itself to {new}; the vault and record are intact", flush=True)
 
-s.close()
+# The system file chooser must work in the hardened release build. Last, because it stays open:
+# without a window manager a keypress cannot be aimed at it.
+s.click("//button[@aria-label='Files']")
+s.js("setTimeout(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('Add files')).click(), 100)")
+time.sleep(5)
+assert "Add files to the vault" in xkeys.titles(display), "no file chooser appeared"
+screen("release-file-chooser")
+print("  native file chooser", flush=True)
+
+try:
+    s.close()
+except Exception:
+    pass  # the open dialog can hold up a clean exit
 print("release check passed")
