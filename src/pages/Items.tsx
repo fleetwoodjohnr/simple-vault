@@ -265,6 +265,8 @@ function DetailPane({ id, onEdit, onClose, onRemove, onRestore }: { id: string; 
 
   useEffect(() => {
     setShown({})
+    // Gone from the list: deleted, or the vault just locked. Drop it rather than ask again.
+    if (modified === undefined) return setD(null)
     void run(async () => setD(await api.itemDetail(vault, id)))
   }, [id, modified])
   // Revealed secrets are hidden again after 30 s and when the window loses focus.

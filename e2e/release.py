@@ -2,7 +2,7 @@
 a self-update from the published release that keeps the data, and a native file dialog.
 
 Usage: release.py APPIMAGE SHOTS DISPLAY [NEW_VERSION]"""
-import hashlib, subprocess, sys, time
+import hashlib, os, signal, subprocess, sys, time
 
 import xkeys
 from wd import Session
@@ -30,6 +30,20 @@ def sha(path):
 
 def screen(name):
     subprocess.run(["import", "-display", display, "-window", "root", f"{shots}/{name}.png"], check=True)
+
+
+def running():
+    """Processes started from this test's own folder. (The release hides its environment and
+    executable path from other processes, not its command line.)"""
+    here = os.path.dirname(app) + "/"
+    found = set()
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="replace").startswith(here):
+                found.add(int(pid))
+        except OSError:
+            pass  # just ended
+    return found
 
 
 s = Session(app, shots)
@@ -65,6 +79,8 @@ if new:
     s.click(button("Check now"))
     s.wait(says(f"Version {new} is available"), 90)
     screen("release-available")
+    old = running()
+    assert old, "cannot see the running app"
     s.click(button("Install…"))
     s.click("//*[@role='dialog']//button[normalize-space(.)='Install']")
     for _ in range(600):
@@ -75,7 +91,20 @@ if new:
         except FileNotFoundError:
             pass  # being replaced
     assert sha(app) != before, "the update was not installed"
-    time.sleep(10)
+    for _ in range(60):
+        time.sleep(1)
+        if running() - old:
+            break
+    assert running() - old, "the app did not restart itself"
+    print("  installed, and the app restarted itself", flush=True)
+    time.sleep(5)
+    # Only one copy runs at a time: close the restarted one so the driver can start its own.
+    for pid in running():
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    time.sleep(3)
     try:
         s.close()
     except Exception:

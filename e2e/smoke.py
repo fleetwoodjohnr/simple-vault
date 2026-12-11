@@ -279,7 +279,13 @@ s.wait(says("Master password changed"), 120)
 s.shot("11-security")
 
 step(14, "lock and prevent access")
+# With a record open, locking must not leave an error behind.
+s.click(labelled("All Items", "button"))
+s.click("(//*[normalize-space(text())='Example account'])[1]")
+s.wait(button("Edit"))
 s.click(labelled("Lock all vaults"))
+time.sleep(1)
+assert not s.els(says("the vault is locked")), "an error appeared on locking"
 s.click(labelled("All Items", "button"))
 s.wait(field("Master password"))
 assert not s.els(says("Example account"))
