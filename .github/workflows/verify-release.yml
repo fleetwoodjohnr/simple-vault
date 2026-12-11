@@ -42,7 +42,7 @@ jobs:
           UPDATE_TO: ${{ inputs.update_to }}
         run: |
           version=${UPDATE_TO:-${TAG#v}}
-          case "$version" in 0.1.*) echo "$version has no browser integration"; exit 0 ;; esac
+          case "$version" in 0.1.0 | 0.1.1) echo "$version has no browser integration"; exit 0 ;; esac
           mkdir host
           gh release download "v$version" --repo "$GITHUB_REPOSITORY" --dir host -p 'Simple-Vault_*_linux-x86_64.AppImage'
           chmod +x host/*.AppImage
