@@ -141,6 +141,10 @@ jobs:
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
+      # A volume starts as a copy of the image's runtimes, on a filesystem where flatpak can
+      # update them; on the container's own overlay filesystem the update fails.
+      volumes:
+        - flatpak-system:/var/lib/flatpak
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
