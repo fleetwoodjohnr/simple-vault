@@ -61,7 +61,8 @@ is `SHA-256` of that key's signature over the salt.
 ```
 My Vault/
   vault.svault              header
-  catalog/<gen>-<dev>.svc   encrypted catalog snapshots (generation 16 hex, device 8 hex)
+  catalog/<gen>-<who>.svc   encrypted catalog snapshots (generation 16 hex; who: letters and
+                            digits, the device ID and a random tag for each unlock)
   objects/<ab>/<32 hex>     encrypted file contents
 ```
 

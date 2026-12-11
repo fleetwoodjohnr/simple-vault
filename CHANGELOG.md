@@ -5,6 +5,8 @@
 - First stable release.
 - New icon, a safe’s combination dial, with steel-grey highlights in place of purple.
 - Sync is now also tested against real WebDAV and S3 server software.
+- Fixed: two computers with the same device ID (copied settings, a cloned disk) could overwrite
+  each other’s changes when synchronising.
 
 ## 0.4.0
 

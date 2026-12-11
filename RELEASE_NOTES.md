@@ -12,7 +12,9 @@ vault.
 - On Linux, a vault's files as a drive, read-only or allowing saves.
 - Signed updates.
 
-Since 0.4.0: a new icon (a safe's combination dial) with steel-grey highlights.
+Since 0.4.0: a new icon (a safe's combination dial) with steel-grey highlights, and a fix:
+two computers that had ended up with the same device ID (copied settings, a cloned disk) could
+overwrite each other's changes when synchronising.
 
 **Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser
 extension (Linux, tried only in Chromium), and unlock with a security key or Windows Hello

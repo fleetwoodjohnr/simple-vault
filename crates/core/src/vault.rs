@@ -222,6 +222,12 @@ fn lock_dir(dir: &Path) -> Result<File> {
     }
 }
 
+/// Names what this opening of a vault writes. Device IDs get duplicated (copied settings, a cloned
+/// disk), and two computers writing one snapshot name would lose one computer's changes.
+fn writer(device: &str) -> String {
+    format!("{device}{}", hex::encode(simple_vault_crypto::random::<4>()))
+}
+
 fn snapshot_name(generation: u64, device: &str) -> String {
     format!("{generation:016x}-{device}.svc")
 }
@@ -298,7 +304,7 @@ impl Vault {
             master,
             catalog: Catalog::new(),
             generation: 0,
-            device: device.to_string(),
+            device: writer(device),
             seen: BTreeSet::new(),
             warnings: Vec::new(),
             _lock: lock,
@@ -322,7 +328,7 @@ impl Vault {
             master,
             catalog: Catalog::new(),
             generation: 0,
-            device: device.to_string(),
+            device: writer(device),
             seen: BTreeSet::new(),
             warnings: Vec::new(),
             _lock: lock,
@@ -1036,6 +1042,27 @@ pub(crate) mod tests {
         altered[at] = if altered[at] == b'1' { b'2' } else { b'1' };
         fs::write(&header, altered).unwrap();
         assert_eq!(open_pw(tmp.path(), "pw").err().unwrap().code(), "corrupt");
+    }
+
+    /// Settings copied to a second computer, or a cloned disk, give two computers one device ID.
+    #[test]
+    fn computers_sharing_a_device_id_do_not_overwrite_each_other() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+        let (mut v, _) = Vault::create(&a, b"pw", &options(), "aaaaaaaa").unwrap();
+        add_item(&mut v, "shared");
+        drop(v);
+        copy_tree(&a, &b);
+        add_item(&mut open_pw(&a, "pw").unwrap(), "from a");
+        add_item(&mut open_pw(&b, "pw").unwrap(), "from b");
+        // A sync tool delivers b's snapshots into a: no name may already be taken there.
+        for e in fs::read_dir(b.join("catalog")).unwrap().flatten() {
+            let to = a.join("catalog").join(e.file_name());
+            if !to.exists() {
+                fs::copy(e.path(), to).unwrap();
+            }
+        }
+        assert_eq!(titles(&open_pw(&a, "pw").unwrap()), ["from a", "from b", "shared"]);
     }
 
     #[test]
