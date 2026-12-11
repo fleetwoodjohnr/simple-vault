@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { children, under } from '../shared/PackageView'
-import { eventToShortcut } from '../app/commands'
+import { eventToShortcut, isMac } from '../app/commands'
 import { bytes, eta } from './format'
 
 const entry = (index: number, path: string, dir = false) => ({ index, path, dir, size: 1, mtime: 0 })
@@ -18,7 +18,7 @@ describe('package browsing', () => {
 
 describe('shortcuts and formats', () => {
   it('names key combinations', () => {
-    const key = { key: 'L', code: 'KeyL', ctrlKey: true, metaKey: false, altKey: false, shiftKey: true }
+    const key = { key: 'L', code: 'KeyL', ctrlKey: !isMac, metaKey: isMac, altKey: false, shiftKey: true }
     expect(eventToShortcut(key)).toBe('Mod-Shift-l')
   })
   it('formats sizes and time left', () => {
