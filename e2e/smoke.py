@@ -557,6 +557,25 @@ def browser_extension(chrome):
         given = b.run(page, "document.querySelector('[name=otp]').value")
         assert given in (browser.totp(secret, time.time()), browser.totp(secret, time.time() - 30)), given
 
+        # In the page itself, as in Brave: the box under the field fills on a click, and signing
+        # in with a changed password offers to update the saved one.
+        b.watch(page)
+        b.run(page, "document.forms[0].reset(); document.querySelector('[name=username]').focus()")
+        b.press(page, "box?.querySelector('button')")
+        b.wait(page, f"document.querySelector('[name=password]').value === {fresh!r}")
+        assert b.run(page, fields) == [typed[0], fresh], b.run(page, fields)
+        changed = "changed in the page"
+        b.run(page, f"document.querySelector('[name=password]').value = {changed!r}; document.forms[0].requestSubmit()")
+        # The offer waits on the page signed in to.
+        b.press(page, "card && [...card.querySelectorAll('button')].find(b => b.textContent === 'Update')")
+        b.wait(page, "card?.textContent.includes('Saved in Simple Vault.')", isolated=True)
+        b.run(page, f"location.href = {url!r}")
+        b.wait(page, f"location.href === {url!r} && document.readyState === 'complete' && !!document.forms[0]")
+        b.run(popup, "location.reload()")
+        b.click(popup, "Fill")
+        b.shows(popup, "Filled in.")
+        assert b.run(page, fields) == [typed[0], changed], b.run(page, fields)
+
         s.click(labelled("Settings", "button"))
         s.wait(says("Chrome or Chromium"), 30)
         s.shot("15-browser")

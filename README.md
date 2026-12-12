@@ -23,7 +23,7 @@ the rest.
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested against rclone’s WebDAV and S3 servers on one computer, **not against any hosted service**. A folder synced by another program also works |
 | Security keys | **Experimental, never used with a real key.** A FIDO2 key with a PIN (`hmac-secret`) as an extra way to unlock; the master password keeps working. Linux only, not in the Flatpak |
-| Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) are served through a small relay program the app places in the browser's own data folder; in Brave's Flatpak the extension has been loaded from the folder the app prepares and has reached the app through the relay (headless, not yet paired by a person). Snap browsers cannot use it. Not in any extension store |
+| Browser extension | **Experimental.** Saved logins offered under the login field and filled with a click, an offer to save new and changed passwords after you sign in, one-time codes, new passwords, warnings on lookalike sites. The app can start in the background when you log in, so the extension works with its window closed. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) are served through a small relay program the app places in the browser's own data folder; in Brave's Flatpak the extension has been loaded from the folder the app prepares and has reached the app through the relay (headless, not yet paired by a person). Snap browsers cannot use it. Not in any extension store |
 | Drive | Show a vault’s files as a drive in your file manager, read-only or allowing saves of up to 256 MB a file (Linux with `fuse3`; not in the Flatpak). Closed by lock, sleep and screen lock; locking discards unsaved changes. Tried with ordinary file operations, **not with particular editors**; some editors’ backup-style saving leaves a file’s earlier versions in the Trash |
 | Windows Hello | **Experimental, never run on a computer with Hello.** An extra way to unlock on that computer; the master password keeps working. Windows only |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
@@ -65,11 +65,25 @@ publisher is unknown.
    when Firefox closes, because it is not signed by Mozilla.
 3. Click the Simple Vault button in the browser's toolbar, press *Connect*, and allow it in the app
    if the two codes match.
+4. So that it works with the window closed: Settings → *Start in the background when you log in*.
 
 `Simple-Vault-extension_<version>.zip` on the release page is the same extension, for loading by hand.
 
-It acts only when you click it, fills only the page's own fields (never fields inside frames),
-and does not ask to save after you submit a form: use *Save the login on this page* first.
+Click a login field and the logins saved for that site appear in a box under it; clicking one
+fills it in. Nothing is filled by itself. After you sign in with a new or changed password, a card
+in the page's corner offers to save it; not when the page asks for the password again, as after a
+wrong one. Only the page's own fields are filled, never fields inside
+frames. While your vaults are locked, the box offers *Unlock Simple Vault*: unlock in the window
+that comes up, and it goes away again.
+
+Closing the window leaves Simple Vault running in the background, and your vaults stay unlocked
+until they lock after inactivity, sleep or screen lock. A vault's Security settings can also lock
+it when the window closes. Without a tray icon (GNOME shows one only with the AppIndicator
+extension), open Simple Vault from the app menu to get the window back.
+
+After an update, press *Reload* for Simple Vault on the browser's extensions page: browsers don't
+reload an unpacked extension by themselves. Turn off the browser's own offer to save passwords
+(in Brave: `brave://settings/passwords`) so that you are asked once, not twice.
 
 ### Verify a download
 

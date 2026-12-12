@@ -375,6 +375,8 @@ pub struct Settings {
     /// 0 = never lock on inactivity.
     pub auto_lock_minutes: u32,
     pub lock_on_minimize: bool,
+    /// Off: a closed window keeps running in the background, and the browser extension can fill.
+    pub lock_on_close: bool,
     pub lock_on_sleep: bool,
     pub lock_on_screen_lock: bool,
     /// Ask for the password again before revealing or copying secrets.
@@ -397,6 +399,7 @@ impl Default for Settings {
         Settings {
             auto_lock_minutes: 10,
             lock_on_minimize: false,
+            lock_on_close: false,
             lock_on_sleep: true,
             lock_on_screen_lock: true,
             reauth_reveal: false,

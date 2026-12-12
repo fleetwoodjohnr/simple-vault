@@ -9,6 +9,7 @@ mod net;
 mod state;
 
 use simple_vault_core::config::Prefs;
+use simple_vault_core::model::Settings;
 use simple_vault_core::paths::AppPaths;
 use simple_vault_shell::ops::Ops;
 use simple_vault_shell::packages::Packages;
@@ -56,6 +57,22 @@ pub fn notify(app: &AppHandle, body: &str) {
     if app.state::<AppState>().config().prefs.notifications {
         let _ = app.notification().builder().title("Simple Vault").body(body).show();
     }
+}
+
+/// Locks the open vaults whose settings ask for it.
+fn lock_where(app: AppHandle, wanted: fn(&Settings) -> bool, reason: &'static str) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let ids: Vec<String> = state.open_ids().into_iter().filter(|id| state.settings(id).is_some_and(|s| wanted(&s))).collect();
+        if !ids.is_empty() {
+            state::lock(&app, Some(ids), reason);
+        }
+    });
+}
+
+/// Started at login, to be there for the browser extension: no window until asked for.
+fn background(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--background")
 }
 
 /// Opens files named on a command line (also from a second launch). `--to-vault`: another
@@ -124,6 +141,9 @@ fn main() {
                 tauri::async_runtime::spawn_blocking(move || state::lock(&app, ids, "command line"));
                 return;
             }
+            if background(&args) {
+                return;
+            }
             show(app);
             receive(app, args, std::path::Path::new(&cwd));
         }))
@@ -153,11 +173,22 @@ fn main() {
                 std::process::exit(0);
             }
             let handle = app.handle().clone();
-            apply_window_prefs(&handle, &handle.state::<AppState>().config().prefs);
+            let prefs = handle.state::<AppState>().config().prefs;
+            apply_window_prefs(&handle, &prefs);
             if !simple_vault_platform::tray_available() {
                 eprintln!("simple-vault: no system tray: no appindicator library");
             } else if let Err(e) = tray(&handle) {
                 eprintln!("simple-vault: no system tray: {e}");
+            }
+            // The window starts hidden (tauri.conf.json). Without a tray it is always shown.
+            if !background(&std::env::args().collect::<Vec<_>>()) || handle.tray_by_id("tray").is_none() {
+                show(&handle);
+            }
+            // Again at each start, because an AppImage may have been moved since.
+            if prefs.start_at_login
+                && let Err(e) = integrate::autostart(true)
+            {
+                eprintln!("simple-vault: start at login: {e}");
             }
             #[cfg(target_os = "linux")]
             handle.manage(browser::Server::default());
@@ -187,20 +218,13 @@ fn main() {
                     if app.state::<AppState>().config().prefs.close_to_tray && app.tray_by_id("tray").is_some() {
                         api.prevent_close();
                         let _ = window.hide();
-                        tauri::async_runtime::spawn_blocking(move || state::lock(&app, None, "closed"));
+                        lock_where(app, |s| s.lock_on_close, "closed");
                     }
                 }
                 WindowEvent::Focused(false) => {
                     let _ = app.emit("blurred", ());
                     if window.is_minimized().unwrap_or(false) {
-                        tauri::async_runtime::spawn_blocking(move || {
-                            let state = app.state::<AppState>();
-                            let ids: Vec<String> =
-                                state.open_ids().into_iter().filter(|id| state.settings(id).is_some_and(|s| s.lock_on_minimize)).collect();
-                            if !ids.is_empty() {
-                                state::lock(&app, Some(ids), "minimized");
-                            }
-                        });
+                        lock_where(app, |s| s.lock_on_minimize, "minimized");
                     }
                 }
                 _ => {}

@@ -66,6 +66,8 @@ pub struct Prefs {
     /// Empty: none.
     pub global_shortcut: String,
     pub notifications: bool,
+    /// Started hidden when the person logs in, so the browser extension can reach it.
+    pub start_at_login: bool,
 }
 
 impl Default for Prefs {
@@ -81,6 +83,7 @@ impl Default for Prefs {
             update_interval_hours: 24,
             global_shortcut: String::new(),
             notifications: true,
+            start_at_login: false,
         }
     }
 }

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use simple_vault_core::config::Pairing;
+use simple_vault_core::config::{Config, Pairing, VaultRef};
 use simple_vault_core::generate::{Recipe, generate};
 use simple_vault_core::paths::AppPaths;
 use simple_vault_core::{Uuid, Zeroizing, crypto, now, web};
@@ -35,9 +35,11 @@ const MAX_ORIGIN: usize = 256;
 const RELAY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/relay"));
 /// The extension, written where each browser can load it unpacked, so it needs no download and
 /// stays in step with the app.
-const EXTENSION: [(&str, &[u8]); 7] = [
+const EXTENSION: [(&str, &[u8]); 9] = [
     ("manifest.json", include_bytes!("../../extension/manifest.json")),
     ("background.js", include_bytes!("../../extension/background.js")),
+    ("content.js", include_bytes!("../../extension/content.js")),
+    ("fill.js", include_bytes!("../../extension/fill.js")),
     ("popup.html", include_bytes!("../../extension/popup.html")),
     ("popup.js", include_bytes!("../../extension/popup.js")),
     ("popup.css", include_bytes!("../../extension/popup.css")),
@@ -84,8 +86,27 @@ enum Request {
         password: Zeroizing<String>,
         id: Option<Uuid>,
     },
+    /// Whether a login typed into the page is already saved, so that only a new or changed one
+    /// is offered for saving.
+    Known {
+        url: String,
+        username: String,
+        password: Zeroizing<String>,
+    },
+    /// Brings up the app, where the person unlocks a vault.
+    Unlock,
     Generate,
     Unpair,
+}
+
+/// What the app does for a request besides answering it.
+pub struct Hooks<'a> {
+    /// Asks the person about a new connection: its name and code.
+    pub approve: &'a dyn Fn(&str, &str) -> bool,
+    /// The vaults or settings changed.
+    pub changed: &'a dyn Fn(),
+    /// Shows the window, for unlocking.
+    pub unlock: &'a dyn Fn(),
 }
 
 pub fn fingerprint(token: &str) -> String {
@@ -99,7 +120,14 @@ fn secrets_allowed(vault: &simple_vault_core::vault::Vault) -> CmdResult<()> {
     Ok(())
 }
 
-fn respond(state: &AppState, message: Message, approve: &dyn Fn(&str, &str) -> bool, changed: &dyn Fn()) -> CmdResult<Value> {
+/// The unlocked vaults, the default one first: new logins are offered to it.
+fn open_vaults<'a>(state: &AppState, config: &'a Config) -> Vec<&'a VaultRef> {
+    let mut open: Vec<_> = config.vaults.iter().filter(|v| state.is_open(&v.id)).collect();
+    open.sort_by_key(|v| config.prefs.default_vault.as_deref() != Some(&v.id));
+    open
+}
+
+fn respond(state: &AppState, message: Message, hooks: &Hooks) -> CmdResult<Value> {
     let config = state.config();
     if !config.browser.enabled {
         return Err(CmdError::new("disabled", "Browser integration is turned off in Simple Vault."));
@@ -112,7 +140,7 @@ fn respond(state: &AppState, message: Message, approve: &dyn Fn(&str, &str) -> b
             return Err(CmdError::invalid("bad pairing code"));
         }
         let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
-        if !approve(&name, code) {
+        if !(hooks.approve)(&name, code) {
             return Err(CmdError::new("refused", "The connection was not allowed in Simple Vault."));
         }
         let token = Zeroizing::new(hex::encode(crypto::random::<32>()));
@@ -121,7 +149,7 @@ fn respond(state: &AppState, message: Message, approve: &dyn Fn(&str, &str) -> b
             c.browser.pairings.push(pairing);
             Ok(())
         })?;
-        changed();
+        (hooks.changed)();
         return Ok(json!({ "token": *token }));
     }
     let token = fingerprint(&message.token);
@@ -143,12 +171,31 @@ fn respond(state: &AppState, message: Message, approve: &dyn Fn(&str, &str) -> b
             Ok(json!({}))
         }
         Request::Generate => Ok(json!({ "password": *generate(&Recipe::default())?.value })),
+        Request::Unlock => {
+            (hooks.unlock)();
+            Ok(json!({}))
+        }
+        Request::Known { url, username, password } => {
+            let open = open_vaults(state, &config);
+            if open.is_empty() {
+                return Ok(json!({ "status": "locked" }));
+            }
+            for entry in &open {
+                // A busy vault is passed over: at worst a login is offered as new.
+                if let Ok(Some((id, title, same))) = state.try_with(&entry.id, |v| Ok(web::known(v, &url, &username, &password))) {
+                    return Ok(if same {
+                        json!({ "status": "same" })
+                    } else {
+                        json!({ "status": "update", "vault": entry.id, "id": id, "title": title })
+                    });
+                }
+            }
+            let vaults: Vec<_> = open.iter().map(|v| json!({ "id": v.id, "name": v.name() })).collect();
+            Ok(json!({ "status": "new", "vaults": vaults }))
+        }
         Request::Matches { url } => {
             let (mut vaults, mut logins, mut warning, mut busy) = (Vec::new(), Vec::new(), None, false);
-            let mut open: Vec<_> = config.vaults.iter().filter(|v| state.is_open(&v.id)).collect();
-            // New logins are offered to the first vault: make that the default one.
-            open.sort_by_key(|v| config.prefs.default_vault.as_deref() != Some(&v.id));
-            for entry in open {
+            for entry in open_vaults(state, &config) {
                 vaults.push(json!({ "id": entry.id, "name": entry.name() }));
                 let looked = state.try_with(&entry.id, |v| Ok((web::suggestions(v, &url), web::warning(v, &url))));
                 let Ok((found, warned)) = looked else {
@@ -182,17 +229,17 @@ fn respond(state: &AppState, message: Message, approve: &dyn Fn(&str, &str) -> b
         }),
         Request::Save { url, vault, username, password, id } => {
             let saved = state.try_with(&vault, |v| Ok(web::capture(v, &url, &username, password, id)?))?;
-            changed();
+            (hooks.changed)();
             Ok(json!({ "id": saved }))
         }
     }
 }
 
-/// One request in, one answer out. `approve` asks the person about a new connection.
-fn answer(state: &AppState, request: &[u8], approve: &dyn Fn(&str, &str) -> bool, changed: &dyn Fn()) -> Vec<u8> {
+/// One request in, one answer out.
+fn answer(state: &AppState, request: &[u8], hooks: &Hooks) -> Vec<u8> {
     let result = serde_json::from_slice::<Message>(request)
         .map_err(|_| CmdError::invalid("that is not a request"))
-        .and_then(|message| respond(state, message, approve, changed));
+        .and_then(|message| respond(state, message, hooks));
     let value = result.unwrap_or_else(|e| json!({ "error": e.code, "message": e.message }));
     serde_json::to_vec(&value).unwrap_or_default()
 }
@@ -278,7 +325,7 @@ mod server {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, mpsc};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use simple_vault_core::paths::private_dir;
     use simple_vault_shell::locked;
@@ -291,6 +338,8 @@ mod server {
         running: Mutex<Option<Running>>,
         /// The connection request waiting for the person's answer.
         asking: Mutex<Option<mpsc::Sender<bool>>>,
+        /// When the extension brought up a hidden window for unlocking.
+        unlock_asked: Mutex<Option<Instant>>,
     }
 
     struct Running {
@@ -325,6 +374,24 @@ mod server {
         allowed
     }
 
+    /// Shows the window for unlocking, to hide it again afterwards if it was hidden.
+    fn unlock(app: &AppHandle) {
+        let hidden = app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true));
+        *locked(&app.state::<Server>().unlock_asked) = hidden.then(Instant::now);
+        crate::show(app);
+    }
+
+    /// After an unlock: a window that came up only for the browser goes away again, which hands
+    /// the person back to the page. Not if they have been at it for a while.
+    pub fn unlocked(app: &AppHandle) {
+        let asked = app.try_state::<Server>().and_then(|s| locked(&s.unlock_asked).take());
+        if asked.is_some_and(|at| at.elapsed() < Duration::from_secs(120))
+            && let Some(window) = app.get_webview_window("main")
+        {
+            let _ = window.hide();
+        }
+    }
+
     fn relayed_request(stream: &mut UnixStream) -> Option<Zeroizing<Vec<u8>>> {
         let origin = read_frame(stream, MAX_ORIGIN).ok()?;
         let request = read_frame(stream, MAX_REQUEST).ok()?;
@@ -342,7 +409,8 @@ mod server {
         let changed = || {
             let _ = app.emit("changed", ());
         };
-        let reply = Zeroizing::new(answer(&app.state::<AppState>(), &request, &|n, c| ask(app, n, c), &changed));
+        let hooks = Hooks { approve: &|n, c| ask(app, n, c), changed: &changed, unlock: &|| unlock(app) };
+        let reply = Zeroizing::new(answer(&app.state::<AppState>(), &request, &hooks));
         let _ = write_frame(&mut stream, &reply);
     }
 
@@ -402,7 +470,7 @@ mod server {
 }
 
 #[cfg(target_os = "linux")]
-pub use server::{Server, start, stop};
+pub use server::{Server, start, stop, unlocked};
 
 // ---------- telling browsers where the host is ----------
 
@@ -585,7 +653,8 @@ mod tests {
     fn ask(state: &AppState, origin: &str, token: &str, mut request: Value, allow: bool) -> Value {
         request["origin"] = json!(origin);
         request["token"] = json!(token);
-        serde_json::from_slice(&answer(state, &serde_json::to_vec(&request).unwrap(), &|_, _| allow, &|| {})).unwrap()
+        let hooks = Hooks { approve: &|_, _| allow, changed: &|| {}, unlock: &|| {} };
+        serde_json::from_slice(&answer(state, &serde_json::to_vec(&request).unwrap(), &hooks)).unwrap()
     }
 
     #[test]
@@ -625,6 +694,21 @@ mod tests {
         assert_eq!(ask(&state, ours, &token, fill(page), true)["password"], "s3cret");
         assert!(ask(&state, ours, &token, fill("https://evil.net/"), true)["password"].is_null());
         assert_eq!(ask(&state, ours, &token, json!({ "type": "items_list" }), true)["error"], "invalid");
+
+        let known = |user: &str, password: &str| json!({ "type": "known", "url": page, "username": user, "password": password });
+        assert_eq!(ask(&state, ours, &token, known("me", "s3cret"), true), json!({ "status": "same" }));
+        let changed = ask(&state, ours, &token, known("me", "new one"), true);
+        assert_eq!((&changed["status"], &changed["id"], &changed["vault"]), (&json!("update"), &json!(id), &json!(vault_id)));
+        let new = ask(&state, ours, &token, known("someone else", "x"), true);
+        assert_eq!((&new["status"], &new["vaults"][0]["id"]), (&json!("new"), &json!(vault_id)));
+        assert_eq!(ask(&state, ours, "", known("me", "s3cret"), true)["error"], "unpaired");
+        let shown = std::cell::Cell::new(false);
+        let hooks = Hooks { approve: &|_, _| false, changed: &|| {}, unlock: &|| shown.set(true) };
+        let unlock = |token: &str| json!({ "type": "unlock", "origin": ours, "token": token }).to_string();
+        answer(&state, unlock("").as_bytes(), &hooks);
+        assert!(!shown.get(), "only a connected browser brings up the app");
+        answer(&state, unlock(&token).as_bytes(), &hooks);
+        assert!(shown.get());
         state
             .with(&vault_id, |v| {
                 v.catalog.settings.reauth_reveal = true;

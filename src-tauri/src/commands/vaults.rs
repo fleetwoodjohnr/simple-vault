@@ -53,6 +53,8 @@ pub struct Info {
     platform: &'static str,
     portable: bool,
     tray: bool,
+    /// Whether it can start itself at login here.
+    autostart: bool,
     default_folder: String,
     vaults: Vec<VaultStatus>,
     prefs: Prefs,
@@ -71,6 +73,7 @@ pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> Info {
         platform: std::env::consts::OS,
         portable: state.paths.portable,
         tray: app.tray_by_id("tray").is_some(),
+        autostart: crate::integrate::autostart_available(),
         default_folder: state.paths.data.display().to_string(),
         vaults: config
             .vaults
@@ -106,6 +109,9 @@ pub fn set_prefs(app: AppHandle, state: State<'_, AppState>, prefs: Prefs) -> Cm
     if prefs.global_shortcut != state.config().prefs.global_shortcut {
         crate::apply_global_shortcut(&app, &prefs.global_shortcut)
             .map_err(|e| CmdError::invalid(format!("that shortcut cannot be used: {e}")))?;
+    }
+    if prefs.start_at_login != state.config().prefs.start_at_login {
+        crate::integrate::autostart(prefs.start_at_login)?;
     }
     state.update_config(|c| {
         c.prefs = prefs.clone();
@@ -332,6 +338,11 @@ pub fn unlock_with(app: &AppHandle, id: &str, kind: SlotKind, factors: &Factors)
     vault.save()?;
     let warnings = vault.warnings.clone();
     state.insert(id, vault);
+    // Warnings are for the person to read, in the window.
+    #[cfg(target_os = "linux")]
+    if warnings.is_empty() {
+        crate::browser::unlocked(app);
+    }
     Ok(warnings)
 }
 
@@ -436,6 +447,7 @@ fn weakens(old: &Settings, new: &Settings) -> bool {
         || (old.lock_on_sleep && !new.lock_on_sleep)
         || (old.lock_on_screen_lock && !new.lock_on_screen_lock)
         || (old.lock_on_minimize && !new.lock_on_minimize)
+        || (old.lock_on_close && !new.lock_on_close)
         || (old.reauth_reveal && !new.reauth_reveal)
         || (old.activity_log && !new.activity_log)
 }

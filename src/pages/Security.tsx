@@ -232,6 +232,7 @@ export function Security() {
           {toggle('lock_on_sleep', 'Lock when the computer sleeps')}
           {toggle('lock_on_screen_lock', 'Lock when the screen locks or users switch')}
           {toggle('lock_on_minimize', 'Lock when the window is minimized')}
+          {toggle('lock_on_close', 'Lock when the window closes', 'Off: Simple Vault keeps running in the tray, and the browser extension can still fill.')}
           {toggle('reauth_reveal', 'Ask for the password before showing or copying secrets')}
         </Card>
 

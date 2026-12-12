@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+- Browser extension: click a login field and the logins saved for the site appear in a box under
+  it; clicking one fills it in. After you sign in with a new or changed password, a card offers to
+  save it (*Save*, *Never for this site*, *Not now*). While your vaults are locked the box offers
+  *Unlock Simple Vault*, and the window that comes up for it goes away again after unlocking.
+  After updating, press *Reload* for the extension on the browser's extensions page.
+- Settings → *Start in the background when you log in* (Linux): Simple Vault starts hidden, so the
+  extension works without opening the window.
+- Closing the window no longer locks the vaults; they lock after inactivity, sleep and screen lock
+  as before. A vault's Security settings can lock it when the window closes.
+
 ## 1.3.0
 
 - The `.deb` and `.rpm` packages update themselves. Settings → Updates → *Install…* downloads the

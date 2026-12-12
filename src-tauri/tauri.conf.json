@@ -3,7 +3,7 @@
   "productName": "Simple Vault",
   "mainBinaryName": "simple-vault",
   "identifier": "dev.simplevault.desktop",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1460",
@@ -20,6 +20,7 @@
         "height": 820,
         "minWidth": 920,
         "minHeight": 580,
+        "visible": false,
         "dragDropEnabled": true
       }
     ],

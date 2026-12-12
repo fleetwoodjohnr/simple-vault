@@ -169,6 +169,15 @@ pub fn login(vault: &Vault, id: &Uuid, page: &str) -> Result<(String, Zeroizing<
     Ok((item.username().to_string(), Zeroizing::new(password.to_string())))
 }
 
+/// The record a login typed into `page` belongs to: the one with this user name, or the only one
+/// when none was typed. Its title, and whether it already has this password.
+pub fn known(vault: &Vault, page: &str, username: &str, password: &str) -> Option<(Uuid, String, bool)> {
+    let saved: Vec<&Item> = vault.catalog.items.values().filter(|i| i.password().is_some() && item_match(i, page).is_some()).collect();
+    let only = if username.is_empty() && saved.len() == 1 { saved.first() } else { None };
+    let item = saved.iter().find(|i| i.username() == username).or(only)?;
+    Some((item.meta.id, item.title.clone(), item.password() == Some(password)))
+}
+
 /// The record's current time-based code.
 pub fn code(vault: &Vault, id: &Uuid, page: &str) -> Result<String> {
     let item = usable(vault, id, page)?;
@@ -283,6 +292,11 @@ mod tests {
         assert_eq!(suggestions(&vault, page).len(), 1);
         assert_eq!(login(&vault, &id, page).unwrap(), ("me".into(), secret("first")));
         assert!(login(&vault, &id, "https://evil.net/").is_err());
+        assert_eq!(known(&vault, page, "me", "first"), Some((id, "example.com".into(), true)));
+        assert_eq!(known(&vault, page, "me", "other"), Some((id, "example.com".into(), false)));
+        assert_eq!(known(&vault, page, "", "other").map(|k| k.0), Some(id), "the only login, when no name was typed");
+        assert!(known(&vault, page, "you", "first").is_none());
+        assert!(known(&vault, "https://evil.net/", "me", "first").is_none());
         assert!(capture(&mut vault, "https://evil.net/", "me", secret("second"), Some(id)).is_err());
         capture(&mut vault, page, "me", secret("second"), Some(id)).unwrap();
         assert_eq!(login(&vault, &id, page).unwrap().1, secret("second"));

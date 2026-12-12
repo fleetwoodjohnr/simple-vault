@@ -1,7 +1,7 @@
-Simple Vault 1.3: a password manager and encrypted file vault that
+Simple Vault 1.4: a password manager and encrypted file vault that
 works entirely on your computer. No account, no cloud service, no telemetry.
 
-**Which file?** Take the one that starts `Simple-Vault_1.3.0_` for your system: `.AppImage`,
+**Which file?** Take the one that starts `Simple-Vault_1.4.0_` for your system: `.AppImage`,
 `.deb` or `.rpm` on Linux, `-setup.exe` or `.msi` on Windows, `.dmg` on macOS. Files starting
 `Simple-Vault-Reader_` are the separate, smaller viewer for opening packages, and they are listed
 first because of the alphabet.
@@ -17,15 +17,21 @@ vault.
 - On Linux, a vault's files as a drive, read-only or allowing saves.
 - Signed updates.
 
-**New in 1.3:** the `.deb` and `.rpm` packages update themselves. *Install…* in Settings →
-Updates downloads and checks the new package, then your package manager installs it after asking for
-your password. **Coming from 1.2.0 or earlier, install this version by hand once**
-(`sudo dnf install ./Simple-Vault_1.3.0_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
-copies can't install packages themselves.
+**New in 1.4:** the browser extension works like a browser's own password manager. Click a
+login field and the logins saved for that site appear in a box under it; one click fills them in.
+After you sign in with a new or changed password, the page offers to save it. While your vaults are
+locked, the box offers to unlock: the app comes up for your password and goes away again.
 
-Setting up the browser extension is easier: turn on Settings → *Browser integration* and follow
-the steps shown for each browser found. The app keeps a copy of the extension where that browser
-can load it, Flatpak browsers included, so there is nothing else to download.
+Turn on Settings → *Start in the background when you log in* so the extension works without
+opening the app. Closing the window now leaves your vaults unlocked until they lock after
+inactivity, sleep or screen lock; a vault's Security settings can lock it on close as before.
+
+**Using the extension already?** Press *Reload* for Simple Vault on your browser's extensions page
+after updating, and turn off the browser's own offer to save passwords so you are asked once.
+
+**Coming from 1.2.0 or earlier?** Install this version by hand once
+(`sudo dnf install ./Simple-Vault_1.4.0_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
+copies can't install packages themselves.
 
 **Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser
 extension (Linux; tried in Chromium, and loaded in Brave's Flatpak, where it reached the app), and unlock with a security key or Windows Hello

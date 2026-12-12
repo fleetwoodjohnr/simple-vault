@@ -36,6 +36,7 @@ export interface Prefs {
   update_interval_hours: number
   global_shortcut: string
   notifications: boolean
+  start_at_login: boolean
 }
 
 export interface Info {
@@ -43,6 +44,8 @@ export interface Info {
   platform: string
   portable: boolean
   tray: boolean
+  /** Whether it can start itself at login here. */
+  autostart: boolean
   default_folder: string
   vaults: VaultStatus[]
   prefs: Prefs
@@ -129,6 +132,7 @@ export interface ImportReport { files: number; folders: number; bytes: number; s
 export interface Settings {
   auto_lock_minutes: number
   lock_on_minimize: boolean
+  lock_on_close: boolean
   lock_on_sleep: boolean
   lock_on_screen_lock: boolean
   reauth_reveal: boolean

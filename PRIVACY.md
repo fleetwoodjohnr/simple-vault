@@ -20,9 +20,12 @@ your computer. The Reader makes no network requests at all.
 
 ## Browser extension
 
-Off until you turn it on. It talks only to the app on this computer, never to the network. It
-sees the address of a page when you click it, and keeps a connection token in the browser's
-extension storage. The app records each connected browser's name, date and a hash of that token
+Off until you turn it on. It talks only to the app on this computer, never to the network. A
+small script of its own runs in the top frame of web pages to find login fields. It tells the app
+a page's address only when you click a login field, sign in, or press its toolbar button. A
+password you sign in with waits in the browser's memory, never on disk, for at most two minutes,
+until you save or dismiss it. The extension keeps a connection token, and the sites you told it
+never to save for, in the browser's extension storage. The app records each connected browser's name, date and a hash of that token
 in its settings file.
 
 ## On your computer

@@ -156,7 +156,18 @@ export function SettingsPage() {
 
         <Card title="Window and desktop">
           {info.tray ? (
-            toggle('close_to_tray', 'Keep running in the system tray when closed', 'Vaults lock when the window closes.')
+            <>
+              {toggle('close_to_tray', 'Keep running in the system tray when closed', "Vaults stay unlocked unless a vault's Security settings lock it on close.")}
+              {info.autostart && (
+                <Row title="Start in the background when you log in" hint="Keeps the browser extension working. Open Simple Vault from the app menu to show the window.">
+                  <Switch
+                    label="Start in the background when you log in"
+                    checked={prefs.start_at_login}
+                    onChange={(v) => save({ start_at_login: v, close_to_tray: v || prefs.close_to_tray })}
+                  />
+                </Row>
+              )}
+            </>
           ) : (
             <Row title="System tray" hint="Not available: this system has no tray library (libayatana-appindicator or libappindicator)." />
           )}
