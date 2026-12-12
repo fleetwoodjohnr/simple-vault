@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- The `.deb` and `.rpm` packages update themselves. Settings → Updates → *Install…* downloads the
+  new package, checks it against the signed release information and its own signature, locks every
+  vault, and has the system's package manager install it (dnf, zypper or yum; apt-get on Debian and
+  Ubuntu). Your computer asks for your password, then Simple Vault restarts. Releases sign the
+  packages and list them in the update feed. Coming from 1.2.0 or earlier, install 1.3.0 by hand
+  once: older copies don't install packages.
+- Browser extension setup: the app now carries the extension and puts it where each browser it
+  finds can load it (for a Flatpak browser, inside that browser's own folder), keeping it up to date
+  with the app. Settings → Browser extension shows each browser's steps, with buttons that copy the
+  extensions page's address and the folder. No separate download needed.
+
 ## 1.2.0
 
 - Browser extension: browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) can now connect.

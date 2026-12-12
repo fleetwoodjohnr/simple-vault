@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Simple Vault",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Fill and save logins from the Simple Vault app on this computer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAi95f2xbZ9CozQ3yvJ/XN2rYODpWsB2kHUcbPMpmxcelPQ1AaqenScM6mXI9HqxDeVb/LRP3xu/ym43Te8+QPH4EjpMUXJ8ZrQrisrDL2e9jd/8tyMf3Bcw9zaA0FfOA0pPZCvIai15ovj4UhP91kYDKNIYacRsvbYn2lXvIDiUpxhE9aSsFoQ2YoVKE0isBkY5a2HHXBXUebCmLQrdh3g4NyCzSfg6R3FPBv3iAmvN6h19UscxhOQ7k+j+Z7SCV4jdOUS1g552Ame6ffL+SW54lxXQQI0gQxSjocGBFLJTBCR2o4PTbTEkg/iwjhtbonFHXopZVj5ILKAQg77Mq3IwIDAQAB",
   "icons": { "32": "32x32.png", "128": "128x128.png" },

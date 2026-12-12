@@ -23,12 +23,12 @@ the rest.
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested against rclone’s WebDAV and S3 servers on one computer, **not against any hosted service**. A folder synced by another program also works |
 | Security keys | **Experimental, never used with a real key.** A FIDO2 key with a PIN (`hmac-secret`) as an extra way to unlock; the master password keeps working. Linux only, not in the Flatpak |
-| Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) are served through a small relay program the app places in the browser's own data folder; the relay is tested inside Brave's Flatpak sandbox, talking to the app; **pairing the extension there has not been tried yet**. Snap browsers cannot use it. Not in any extension store |
+| Browser extension | **Experimental.** Fill, save and update logins, one-time codes, new passwords, warnings on lookalike sites. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) are served through a small relay program the app places in the browser's own data folder; in Brave's Flatpak the extension has been loaded from the folder the app prepares and has reached the app through the relay (headless, not yet paired by a person). Snap browsers cannot use it. Not in any extension store |
 | Drive | Show a vault’s files as a drive in your file manager, read-only or allowing saves of up to 256 MB a file (Linux with `fuse3`; not in the Flatpak). Closed by lock, sleep and screen lock; locking discards unsaved changes. Tried with ordinary file operations, **not with particular editors**; some editors’ backup-style saving leaves a file’s earlier versions in the Trash |
 | Windows Hello | **Experimental, never run on a computer with Hello.** An extra way to unlock on that computer; the master password keeps working. Windows only |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
 | Locking | Idle, sleep, screen lock, minimize; clipboard clearing |
-| Updates | Signed releases. The AppImage updates itself (checked with published releases from 0.1.0 onward, on Ubuntu 22.04); Windows and macOS installs are built to, **untested**; system packages only notify |
+| Updates | Signed releases. The AppImage updates itself (checked with published releases from 0.1.0 onward, on Ubuntu 22.04). The .deb and .rpm packages update themselves from 1.3.0: the app downloads and checks the new package, then your package manager installs it after asking for your password (dnf, zypper, yum or apt-get, through pkexec). Windows and macOS installs are built to, **untested** |
 
 **Not there yet:** drives on Windows and macOS, biometrics on Linux and macOS, and requiring a security key in addition to the
 password. See [ROADMAP.md](ROADMAP.md).
@@ -55,14 +55,18 @@ publisher is unknown.
 
 ### Browser extension
 
-1. Download `Simple-Vault-extension_<version>.zip` and unpack it into a folder you will keep. For a
-   browser installed as Flatpak (Brave from Flathub, for example), put that folder inside
-   *Downloads*: the browser cannot see most other folders.
-2. Chromium, Chrome, Edge, Brave: open the extensions page, turn on developer mode, choose
-   *Load unpacked* and pick that folder. Firefox: `about:debugging` → *This Firefox* → *Load
-   Temporary Add-on*; it is forgotten when Firefox closes, because it is not signed by Mozilla.
-3. In Simple Vault turn on Settings → *Browser integration*, restart the browser, then press
-   *Connect* in the extension and allow it in the app if the two codes match.
+1. In Simple Vault turn on Settings → *Browser integration*. The app puts a copy of the extension
+   where each browser it finds can load it (for a Flatpak browser, inside that browser's own
+   folder) and keeps it up to date.
+2. Follow the steps the same page shows for your browser. Chromium, Chrome, Edge, Brave: open the
+   extensions page, turn on developer mode, choose *Load unpacked* and pick the folder shown (the
+   page copies it for you; press Ctrl+L in the picker and paste). Firefox: `about:debugging` →
+   *This Firefox* → *Load Temporary Add-on*, then `manifest.json` in that folder; it is forgotten
+   when Firefox closes, because it is not signed by Mozilla.
+3. Click the Simple Vault button in the browser's toolbar, press *Connect*, and allow it in the app
+   if the two codes match.
+
+`Simple-Vault-extension_<version>.zip` on the release page is the same extension, for loading by hand.
 
 It acts only when you click it, fills only the page's own fields (never fields inside frames),
 and does not ask to save after you submit a form: use *Save the login on this page* first.
@@ -86,7 +90,7 @@ gh attestation verify <file> --repo fleetwoodjohnr/simple-vault
 | The AppImage does not start | Install `libfuse2`, or run it with `--appimage-extract-and-run` |
 | No tray icon | Install the appindicator library (`libayatana-appindicator`); the Flatpak has none |
 | No *Open as a drive* button | Linux only; install `fuse3`. Not available in the Flatpak |
-| The browser extension cannot connect | Turn on Settings → *Browser integration*, then restart the browser. Snap browsers cannot connect. For a Flatpak browser, turn on the setting and restart the app, then the browser: the *Browsers found* list should name it |
+| The browser extension cannot connect | Turn on Settings → *Browser integration* and check that the page shows steps for your browser; if it was installed after the app started, restart the app. Then restart the browser. Snap browsers cannot connect |
 | An update says it cannot confirm it is current | The release information is more than 180 days old; download from the releases page and verify it as above |
 | Windows or macOS warns about an unknown publisher | Expected: the builds have no code-signing certificate. Verify the download first |
 

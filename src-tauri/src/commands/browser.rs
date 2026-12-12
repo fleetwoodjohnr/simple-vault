@@ -4,7 +4,7 @@ use simple_vault_shell::{CmdError, CmdResult, blocking};
 use tauri::{AppHandle, Manager};
 
 use super::vaults::Reauth;
-use crate::browser::{self, Status};
+use crate::browser::{self, Setup, Status};
 use crate::state::AppState;
 
 /// Browsers installed as Snap cannot start programs outside their sandbox, and neither can a
@@ -21,14 +21,15 @@ fn folders(app: &AppHandle) -> CmdResult<(std::path::PathBuf, std::path::PathBuf
 
 /// Starts listening and (re)writes the browsers' manifests. Run at startup too, because an
 /// AppImage may have been moved since.
-pub fn apply(app: &AppHandle) -> CmdResult<Vec<&'static str>> {
-    if !available() || !app.state::<AppState>().config().browser.enabled {
+pub fn apply(app: &AppHandle) -> CmdResult<Vec<Setup>> {
+    let state = app.state::<AppState>();
+    if !available() || !state.config().browser.enabled {
         return Ok(Vec::new());
     }
     let (config, home) = folders(app)?;
     #[cfg(target_os = "linux")]
     browser::start(app, &home)?;
-    Ok(browser::register(&config, &home, &simple_vault_core::paths::program()?)?)
+    Ok(browser::register(&config, &home, &state.paths.data, &simple_vault_core::paths::program()?)?)
 }
 
 #[tauri::command]
@@ -64,7 +65,7 @@ pub async fn browser_set(app: AppHandle, enabled: bool, id: Option<String>, auth
             #[cfg(target_os = "linux")]
             browser::stop(&app);
             let (config, home) = folders(&app)?;
-            browser::unregister(&config, &home);
+            browser::unregister(&config, &home, &state.paths.data);
         }
         Ok(())
     })

@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/ipc'
 import { date } from '../lib/format'
-import type { BrowserStatus, Prefs } from '../lib/types'
+import type { BrowserSetup, BrowserStatus, Prefs } from '../lib/types'
 import { Btn, Kbd, Segmented, Slider, Switch, cx, inputCls } from '../ui'
 import { allCommands, eventToShortcut, formatShortcut, shortcutFor, accelerator, isMac } from '../app/commands'
 import { PAGES } from '../app/pages'
 import { Card, Page, Row } from '../app/shared'
-import { askAuth, checkForUpdates, installUpdate, mutate, run, setUi, toast, useApp } from '../app/store'
+import { askAuth, checkForUpdates, copied, installUpdate, mutate, run, setUi, toast, useApp } from '../app/store'
 import { ACCENTS } from '../app/accents'
 import { applyAccent, applyTheme, type ThemePref } from '../app/theme'
 
@@ -274,30 +274,82 @@ function BrowserCard() {
     await load()
   }
 
+  const steps = status.browsers.map((b) => <BrowserSteps key={b.name} browser={b} />)
   return (
     <Card title="Browser extension">
       <Row
         title="Browser integration"
         hint={
           status.available
-            ? 'Lets the Simple Vault extension fill and save logins while a vault is unlocked. Load the extension in your browser, then press Connect in it.'
+            ? 'Lets the Simple Vault extension fill and save logins while a vault is unlocked. Turn it on, then add the extension to your browser with the steps below.'
             : 'Not available here yet: it works with the AppImage and system packages on Linux.'
         }
       >
         {status.available && <Switch label="Browser integration" checked={status.enabled} onChange={(on) => void turn(on)} />}
       </Row>
-      {status.enabled && (
-        <Row title="Browsers found" hint="Browsers installed as Snap cannot reach the app.">
-          <span className="text-[13px] text-text-2">{status.browsers.join(', ') || 'None'}</span>
-        </Row>
-      )}
       {status.pairings.map((p) => (
-        <Row key={p.token} title={p.name} hint={`Connected ${date(p.added)}`}>
+        <Row key={p.token} title={`Connected: ${p.name}`} hint={`Since ${date(p.added)}`}>
           <Btn size="sm" variant="ghost" onClick={() => void run(() => api.browserUnpair(p.token)).then(load)}>
             Disconnect
           </Btn>
         </Row>
       ))}
+      {status.enabled &&
+        (!steps.length ? (
+          <Row title="No browser found" hint="Install Chromium, Chrome, Brave, Edge or Firefox, from your distribution or Flathub, then open this page again. Browsers installed as Snap cannot reach the app." />
+        ) : status.pairings.length ? (
+          <details className="py-2.5">
+            <summary className="cursor-pointer text-[13px] font-medium">Add the extension to another browser</summary>
+            {steps}
+          </details>
+        ) : (
+          steps
+        ))}
     </Card>
+  )
+}
+
+/** The steps for adding the extension to one browser, from the copy the app keeps up to date. */
+function BrowserSteps({ browser: b }: { browser: BrowserSetup }) {
+  const copy = (text: string) => run(async () => copied(await api.copyText(text)))
+  return (
+    <div className="border-b border-border py-2.5 last:border-0">
+      <p className="text-[13px] font-medium">Add the extension to {b.name}</p>
+      <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[12.5px] leading-relaxed text-text-2">
+        {b.firefox ? (
+          <>
+            <li>
+              Open <code className="select-text">{b.page}</code> in Firefox and press <b>Load Temporary Add-on</b>.
+            </li>
+            <li>
+              Press Ctrl+L in the file picker, paste the folder, and choose <b>manifest.json</b> in it. Firefox forgets the extension when it closes, because Mozilla has not signed it.
+            </li>
+          </>
+        ) : (
+          <>
+            <li>
+              Open <code className="select-text">{b.page}</code> in {b.name} (paste it into the address bar) and turn on <b>Developer mode</b>.
+            </li>
+            <li>
+              Press <b>Load unpacked</b>. The folder is hidden: press Ctrl+L in the picker, paste the folder, and press Enter.
+            </li>
+          </>
+        )}
+        <li>
+          Click the Simple Vault button in the browser's toolbar (pin it from the puzzle-piece menu), press <b>Connect</b>, then press <b>Allow</b> here if the codes match.
+        </li>
+      </ol>
+      <div className="mt-2 flex items-center gap-2">
+        <Btn size="sm" variant="ghost" onClick={() => copy(b.page)}>
+          Copy address
+        </Btn>
+        <Btn size="sm" variant="ghost" onClick={() => copy(b.folder)}>
+          Copy folder
+        </Btn>
+        <code className="min-w-0 select-text truncate text-[11.5px] text-text-3" title={b.folder}>
+          {b.folder}
+        </code>
+      </div>
+    </div>
   )
 }

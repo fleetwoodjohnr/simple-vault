@@ -1,7 +1,7 @@
-Simple Vault 1.2: a password manager and encrypted file vault that
+Simple Vault 1.3: a password manager and encrypted file vault that
 works entirely on your computer. No account, no cloud service, no telemetry.
 
-**Which file?** Take the one that starts `Simple-Vault_1.2.0_` for your system: `.AppImage`,
+**Which file?** Take the one that starts `Simple-Vault_1.3.0_` for your system: `.AppImage`,
 `.deb` or `.rpm` on Linux, `-setup.exe` or `.msi` on Windows, `.dmg` on macOS. Files starting
 `Simple-Vault-Reader_` are the separate, smaller viewer for opening packages, and they are listed
 first because of the alphabet.
@@ -17,14 +17,18 @@ vault.
 - On Linux, a vault's files as a drive, read-only or allowing saves.
 - Signed updates.
 
-**New in 1.2:** the browser extension reaches browsers installed as Flatpak, such as Brave from
-Flathub: the app places a small relay in the browser's own folder, and the extension names Brave
-as Brave. The other Simple Suite apps (Docs, Cell, Viz, SimpleCAD, Budget, Pod, Share) can save a
-file straight into a vault: it lands in Files, after the vault is unlocked if it is locked. A theme
-button in the sidebar switches between light, dark and your system's theme.
+**New in 1.3:** the `.deb` and `.rpm` packages update themselves. *Install…* in Settings →
+Updates downloads and checks the new package, then your package manager installs it after asking for
+your password. **Coming from 1.2.0 or earlier, install this version by hand once**
+(`sudo dnf install ./Simple-Vault_1.3.0_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
+copies can't install packages themselves.
+
+Setting up the browser extension is easier: turn on Settings → *Browser integration* and follow
+the steps shown for each browser found. The app keeps a copy of the extension where that browser
+can load it, Flatpak browsers included, so there is nothing else to download.
 
 **Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser
-extension (Linux; tried in Chromium, and its connection tested inside Brave's Flatpak), and unlock with a security key or Windows Hello
+extension (Linux; tried in Chromium, and loaded in Brave's Flatpak, where it reached the app), and unlock with a security key or Windows Hello
 (never used on real hardware).
 
 **Not included:** drives on Windows and macOS, and fingerprint or face unlock on Linux and macOS.

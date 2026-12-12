@@ -7,12 +7,15 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { manifest, platforms } from './release-manifest.mjs'
 
-test('names map to updater platforms; the Reader and plain packages do not', () => {
+test('names map to updater platforms; the Reader and portable copies do not', () => {
   assert.deepEqual(platforms('Simple-Vault_1.0.0_linux-x86_64.AppImage', '1.0.0'), ['linux-x86_64-appimage', 'linux-x86_64'])
   assert.deepEqual(platforms('Simple-Vault_1.0.0_darwin-universal.app.tar.gz', '1.0.0'), ['darwin-x86_64-app', 'darwin-aarch64-app'])
   assert.deepEqual(platforms('Simple-Vault-Reader_1.0.0_linux-x86_64.AppImage', '1.0.0'), [])
   assert.deepEqual(platforms('Simple-Vault_0.9.0_linux-x86_64.AppImage', '1.0.0'), [])
-  assert.deepEqual(platforms('Simple-Vault_1.0.0_linux-x86_64.deb', '1.0.0'), [])
+  assert.deepEqual(platforms('Simple-Vault_1.0.0_linux-x86_64.deb', '1.0.0'), ['linux-x86_64-deb'])
+  assert.deepEqual(platforms('Simple-Vault_1.0.0_linux-aarch64.rpm', '1.0.0'), ['linux-aarch64-rpm'])
+  assert.deepEqual(platforms('Simple-Vault-Reader_1.0.0_linux-x86_64.rpm', '1.0.0'), [])
+  assert.deepEqual(platforms('Simple-Vault_1.0.0_linux-x86_64-portable.tar.gz', '1.0.0'), [])
 })
 
 test('signed installers make a feed and release information; a changed one is refused', async () => {

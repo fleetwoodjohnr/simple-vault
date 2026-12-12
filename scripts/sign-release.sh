@@ -44,7 +44,7 @@ for f in "$work"/*; do
   gh attestation verify "$f" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/$tag" > /dev/null
 done
 echo "Provenance verified."
-for f in "$work"/Simple-Vault_*.AppImage "$work"/Simple-Vault_*-setup.exe "$work"/Simple-Vault_*.msi "$work"/Simple-Vault_*.app.tar.gz; do
+for f in "$work"/Simple-Vault_*.AppImage "$work"/Simple-Vault_*.deb "$work"/Simple-Vault_*.rpm "$work"/Simple-Vault_*-setup.exe "$work"/Simple-Vault_*.msi "$work"/Simple-Vault_*.app.tar.gz; do
   [ -f "$f" ] && sign --app-version "${tag#v}" "$f"
 done
 node scripts/release-manifest.mjs "$work" "$tag" "$keys/active.key.pub"

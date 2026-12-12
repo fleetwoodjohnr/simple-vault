@@ -32,16 +32,16 @@ export function verifyArtifact(bytes, encodedSignature, encodedKey, expectedVers
 
 /** Which updater platforms a file name serves. The Reader does not update itself. */
 export function platforms(name, version) {
-  const m = name.match(/^Simple-Vault_(.+?)_(linux|windows|darwin)-(x86_64|aarch64|universal)(\.AppImage|-setup\.exe|\.msi|\.app\.tar\.gz)$/)
+  const m = name.match(/^Simple-Vault_(.+?)_(linux|windows|darwin)-(x86_64|aarch64|universal)(\.AppImage|\.deb|\.rpm|-setup\.exe|\.msi|\.app\.tar\.gz)$/)
   if (!m || m[1] !== version) return []
   const [, , os, arch, ext] = m
-  const kind = { '.AppImage': 'appimage', '-setup.exe': 'nsis', '.msi': 'msi', '.app.tar.gz': 'app' }[ext]
+  const kind = { '.AppImage': 'appimage', '.deb': 'deb', '.rpm': 'rpm', '-setup.exe': 'nsis', '.msi': 'msi', '.app.tar.gz': 'app' }[ext]
   const archs = arch === 'universal' ? ['x86_64', 'aarch64'] : [arch]
-  // Plain `linux-<arch>` lets deb, rpm and unpackaged copies learn about a new version.
+  // deb and rpm copies install their own package; plain `linux-<arch>` lets other copies learn about a new version.
   return archs.flatMap((a) => [`${os}-${a}-${kind}`, ...(kind === 'appimage' ? [`${os}-${a}`] : [])])
 }
 
-export async function manifest(root, tag, pubkey, now = Math.floor(Date.now() / 1000), required = ['linux-x86_64', 'linux-aarch64', 'windows-x86_64-nsis', 'darwin-aarch64-app']) {
+export async function manifest(root, tag, pubkey, now = Math.floor(Date.now() / 1000), required = ['linux-x86_64', 'linux-aarch64', 'linux-x86_64-rpm', 'linux-x86_64-deb', 'linux-aarch64-rpm', 'linux-aarch64-deb', 'windows-x86_64-nsis', 'darwin-aarch64-app']) {
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error('Expected a vMAJOR.MINOR.PATCH tag')
   const version = tag.slice(1)
   const feed = {}

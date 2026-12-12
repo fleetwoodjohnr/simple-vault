@@ -272,6 +272,6 @@ export async function checkForUpdates(automatic: boolean) {
 
 export async function installUpdate() {
   const version = get().update?.version
-  if (!version || !(await confirm(`Install ${version}?`, 'All vaults are locked, the app is replaced and restarts. Your vaults are not touched.', 'Install'))) return
+  if (!version || !(await confirm(`Install ${version}?`, 'All vaults are locked, the app is replaced and restarts. Your vaults are not touched. Your computer may ask for your password to install it.', 'Install'))) return
   await runOp('Downloading and verifying', (op) => api.updateInstall(op))
 }

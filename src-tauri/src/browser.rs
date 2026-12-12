@@ -33,6 +33,17 @@ const MAX_ORIGIN: usize = 256;
 /// The program a browser in a Flatpak sandbox starts instead of this one: it cannot run this
 /// program (its libraries are not in the sandbox) or see the app's socket. See `relay.rs`.
 const RELAY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/relay"));
+/// The extension, written where each browser can load it unpacked, so it needs no download and
+/// stays in step with the app.
+const EXTENSION: [(&str, &[u8]); 7] = [
+    ("manifest.json", include_bytes!("../../extension/manifest.json")),
+    ("background.js", include_bytes!("../../extension/background.js")),
+    ("popup.html", include_bytes!("../../extension/popup.html")),
+    ("popup.js", include_bytes!("../../extension/popup.js")),
+    ("popup.css", include_bytes!("../../extension/popup.css")),
+    ("32x32.png", include_bytes!("../../extension/32x32.png")),
+    ("128x128.png", include_bytes!("../../extension/128x128.png")),
+];
 
 #[derive(Deserialize)]
 struct Message {
@@ -398,6 +409,10 @@ pub use server::{Server, start, stop};
 struct Target {
     name: &'static str,
     firefox: bool,
+    /// The browser's extensions page.
+    page: &'static str,
+    /// Where the extension is put for it to load.
+    extension: PathBuf,
     /// Exists when the browser is installed.
     present: PathBuf,
     /// Where its host manifests go.
@@ -407,43 +422,55 @@ struct Target {
     sandbox: Option<PathBuf>,
 }
 
-/// Name, application ID and the browser's folder under `config`.
-const FLATPAKS: [(&str, &str, &str); 4] = [
-    ("Chromium (Flatpak)", "org.chromium.Chromium", "chromium"),
-    ("Chrome (Flatpak)", "com.google.Chrome", "google-chrome"),
-    ("Brave (Flatpak)", "com.brave.Browser", "BraveSoftware/Brave-Browser"),
-    ("Edge (Flatpak)", "com.microsoft.Edge", "microsoft-edge"),
+const CHROME: &str = "chrome://extensions";
+const BRAVE: &str = "brave://extensions";
+const EDGE: &str = "edge://extensions";
+
+/// Name, application ID, the browser's folder under `config` and its extensions page.
+const FLATPAKS: [(&str, &str, &str, &str); 4] = [
+    ("Chromium (Flatpak)", "org.chromium.Chromium", "chromium", CHROME),
+    ("Chrome (Flatpak)", "com.google.Chrome", "google-chrome", CHROME),
+    ("Brave (Flatpak)", "com.brave.Browser", "BraveSoftware/Brave-Browser", BRAVE),
+    ("Edge (Flatpak)", "com.microsoft.Edge", "microsoft-edge", EDGE),
 ];
 
-fn browsers(config: &Path, home: &Path) -> Vec<Target> {
-    let native = |name, folder: &str| Target {
+/// `data` is the app's own data folder: browsers outside a sandbox load the extension from there.
+fn browsers(config: &Path, home: &Path, data: &Path) -> Vec<Target> {
+    let native = |name, folder: &str, page| Target {
         name,
         firefox: false,
+        page,
+        extension: data.join("extension"),
         present: config.join(folder),
         manifests: config.join(folder).join("NativeMessagingHosts"),
         sandbox: None,
     };
-    let flatpak = |(name, id, folder): (&'static str, &str, &str)| {
+    let flatpak = |(name, id, folder, page): (&'static str, &str, &str, &'static str)| {
         let app = home.join(".var/app").join(id);
         let config = app.join("config").join(folder);
+        let sandbox = app.join("data/simple-vault");
         Target {
             name,
             firefox: false,
+            page,
+            extension: sandbox.join("extension"),
             present: config.clone(),
             manifests: config.join("NativeMessagingHosts"),
-            sandbox: Some(app.join("data/simple-vault")),
+            sandbox: Some(sandbox),
         }
     };
     let mut all = vec![
-        native("Chromium", "chromium"),
-        native("Chrome", "google-chrome"),
-        native("Brave", "BraveSoftware/Brave-Browser"),
-        native("Brave Beta", "BraveSoftware/Brave-Browser-Beta"),
-        native("Brave Nightly", "BraveSoftware/Brave-Browser-Nightly"),
-        native("Edge", "microsoft-edge"),
+        native("Chromium", "chromium", CHROME),
+        native("Chrome", "google-chrome", CHROME),
+        native("Brave", "BraveSoftware/Brave-Browser", BRAVE),
+        native("Brave Beta", "BraveSoftware/Brave-Browser-Beta", BRAVE),
+        native("Brave Nightly", "BraveSoftware/Brave-Browser-Nightly", BRAVE),
+        native("Edge", "microsoft-edge", EDGE),
         Target {
             name: "Firefox",
             firefox: true,
+            page: "about:debugging#/runtime/this-firefox",
+            extension: data.join("extension"),
             present: home.join(".mozilla"),
             manifests: home.join(".mozilla/native-messaging-hosts"),
             sandbox: None,
@@ -455,7 +482,7 @@ fn browsers(config: &Path, home: &Path) -> Vec<Target> {
 
 /// The folders of sandboxed browsers that are installed.
 fn sandboxes(home: &Path) -> Vec<PathBuf> {
-    browsers(Path::new(""), home).into_iter().filter(|b| b.present.is_dir()).filter_map(|b| b.sandbox).collect()
+    browsers(Path::new(""), home, Path::new("")).into_iter().filter(|b| b.present.is_dir()).filter_map(|b| b.sandbox).collect()
 }
 
 /// Puts the relay where a sandboxed browser can run it, and returns where. Replaced by renaming,
@@ -480,13 +507,36 @@ fn install_relay(_: &Path) -> io::Result<PathBuf> {
     Err(io::Error::other("not available here"))
 }
 
-/// Writes the host manifest for every installed browser and returns their names.
-pub fn register(config: &Path, home: &Path, program: &Path) -> io::Result<Vec<&'static str>> {
+/// Writes the extension's files, leaving those that are already current alone: a browser may
+/// have it loaded.
+fn install_extension(dir: &Path) -> io::Result<()> {
+    simple_vault_core::paths::private_dir(dir)?;
+    for (name, bytes) in EXTENSION {
+        let path = dir.join(name);
+        if !std::fs::read(&path).is_ok_and(|current| current == bytes) {
+            std::fs::write(path, bytes)?;
+        }
+    }
+    Ok(())
+}
+
+/// How to add the extension to one browser that was found.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Setup {
+    pub name: &'static str,
+    pub firefox: bool,
+    pub page: &'static str,
+    pub folder: PathBuf,
+}
+
+/// Writes the host manifest and the extension for every installed browser.
+pub fn register(config: &Path, home: &Path, data: &Path, program: &Path) -> io::Result<Vec<Setup>> {
     let mut done = Vec::new();
-    for browser in browsers(config, home) {
+    for browser in browsers(config, home, data) {
         if !browser.present.is_dir() {
             continue;
         }
+        install_extension(&browser.extension)?;
         let path = match &browser.sandbox {
             Some(sandbox) => install_relay(sandbox)?,
             None => program.to_path_buf(),
@@ -499,14 +549,15 @@ pub fn register(config: &Path, home: &Path, program: &Path) -> io::Result<Vec<&'
         }
         std::fs::create_dir_all(&browser.manifests)?;
         std::fs::write(browser.manifests.join(format!("{HOST_NAME}.json")), serde_json::to_vec_pretty(&manifest)?)?;
-        done.push(browser.name);
+        done.push(Setup { name: browser.name, firefox: browser.firefox, page: browser.page, folder: browser.extension });
     }
     Ok(done)
 }
 
-pub fn unregister(config: &Path, home: &Path) {
-    for browser in browsers(config, home) {
+pub fn unregister(config: &Path, home: &Path, data: &Path) {
+    for browser in browsers(config, home, data) {
         let _ = std::fs::remove_file(browser.manifests.join(format!("{HOST_NAME}.json")));
+        let _ = std::fs::remove_dir_all(&browser.extension);
         if let Some(sandbox) = browser.sandbox {
             let _ = std::fs::remove_file(sandbox.join("relay"));
             // Only if nothing else is in it.
@@ -520,7 +571,7 @@ pub fn unregister(config: &Path, home: &Path) {
 pub struct Status {
     pub available: bool,
     pub enabled: bool,
-    pub browsers: Vec<&'static str>,
+    pub browsers: Vec<Setup>,
     pub pairings: Vec<Pairing>,
 }
 
@@ -586,6 +637,16 @@ mod tests {
     }
 
     #[test]
+    fn the_whole_extension_is_built_in() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../extension");
+        let mut on_disk: Vec<_> = std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        let mut built_in: Vec<_> = EXTENSION.iter().map(|(name, _)| name.to_string()).collect();
+        on_disk.sort();
+        built_in.sort();
+        assert_eq!(on_disk, built_in);
+    }
+
+    #[test]
     fn long_messages_are_refused_before_they_are_read() {
         let huge = u32::MAX.to_ne_bytes();
         assert!(read_frame(&mut &huge[..], MAX_REQUEST).is_err());
@@ -600,12 +661,21 @@ mod tests {
         let (config, home) = (tmp.path().join("config"), tmp.path().join("home"));
         std::fs::create_dir_all(config.join("chromium")).unwrap();
         std::fs::create_dir_all(home.join(".mozilla")).unwrap();
-        assert_eq!(register(&config, &home, Path::new("/opt/sv")).unwrap(), ["Chromium", "Firefox"]);
+        let data = tmp.path().join("data");
+        let found = register(&config, &home, &data, Path::new("/opt/sv")).unwrap();
+        assert_eq!(
+            found.iter().map(|b| (b.name, b.page)).collect::<Vec<_>>(),
+            [("Chromium", "chrome://extensions"), ("Firefox", "about:debugging#/runtime/this-firefox")]
+        );
+        assert_eq!(found[0].folder, data.join("extension"));
+        let manifest = std::fs::read(data.join("extension/manifest.json")).unwrap();
+        assert_eq!(manifest, EXTENSION[0].1, "the extension is there to load");
         let written = config.join("chromium/NativeMessagingHosts/dev.simplevault.browser.json");
         assert!(std::fs::read_to_string(&written).unwrap().contains(CHROMIUM_ORIGIN));
         assert!(!config.join("google-chrome").exists());
-        unregister(&config, &home);
+        unregister(&config, &home, &data);
         assert!(!written.exists());
+        assert!(!data.join("extension").exists());
         let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(caller(&args(&[CHROMIUM_ORIGIN])), Some(CHROMIUM_ORIGIN));
         assert_eq!(caller(&args(&["/x/dev.simplevault.browser.json", FIREFOX_ID])), Some(FIREFOX_ID));
@@ -621,7 +691,12 @@ mod tests {
         let app = home.join(".var/app/com.brave.Browser");
         std::fs::create_dir_all(app.join("config/BraveSoftware/Brave-Browser")).unwrap();
         assert_eq!(sandboxes(&home), [app.join("data/simple-vault")]);
-        assert_eq!(register(&config, &home, Path::new("/usr/bin/simple-vault")).unwrap(), ["Brave (Flatpak)"]);
+        let data = tmp.path().join("data");
+        let found = register(&config, &home, &data, Path::new("/usr/bin/simple-vault")).unwrap();
+        assert_eq!((found[0].name, found[0].page), ("Brave (Flatpak)", "brave://extensions"));
+        assert_eq!(found[0].folder, app.join("data/simple-vault/extension"), "a folder the sandbox can read");
+        assert!(found[0].folder.join("popup.js").is_file());
+        assert!(!data.exists());
         let relay = app.join("data/simple-vault/relay");
         let manifest =
             std::fs::read_to_string(app.join("config/BraveSoftware/Brave-Browser/NativeMessagingHosts/dev.simplevault.browser.json"))
@@ -630,7 +705,7 @@ mod tests {
         assert_eq!(std::fs::read(&relay).unwrap(), RELAY);
         assert_eq!(std::fs::metadata(&relay).unwrap().permissions().mode() & 0o777, 0o700);
         assert!(!config.exists(), "nothing for browsers that are not there");
-        unregister(&config, &home);
+        unregister(&config, &home, &data);
         assert!(!relay.exists());
         assert!(!app.join("data/simple-vault").exists());
     }

@@ -222,4 +222,6 @@ export interface SyncReport { downloaded: number; uploaded: number; incomplete: 
 export interface SyncDownload { remote: RemoteInput; name: string; folder: number | null; password: string; keyfile: number | null }
 export interface BrowserPairing { name: string; origin: string; token: string; added: number }
 export interface DriveStatus { available: boolean; path: string | null }
-export interface BrowserStatus { available: boolean; enabled: boolean; browsers: string[]; pairings: BrowserPairing[] }
+/** A browser that was found, and where its copy of the extension is. */
+export interface BrowserSetup { name: string; firefox: boolean; page: string; folder: string }
+export interface BrowserStatus { available: boolean; enabled: boolean; browsers: BrowserSetup[]; pairings: BrowserPairing[] }
