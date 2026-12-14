@@ -175,6 +175,19 @@ clipboard clearing, browser integration and starting in the background.
 | An update says it cannot confirm it is current | The release information is more than 180 days old; download from the releases page and verify it as above |
 | Windows or macOS warns about an unknown publisher | Expected: the builds have no code-signing certificate. Verify the download first |
 
+## Where your data is
+
+A vault is a folder. Unless you choose another place when you create it, it is in the app's data folder:
+
+| System | Vaults and data | Settings |
+| --- | --- | --- |
+| Linux | `~/.local/share/simple-vault` | `~/.config/simple-vault` |
+| Windows | `%APPDATA%\simple-vault` | `%APPDATA%\simple-vault` |
+| macOS | `~/Library/Application Support/simple-vault` | the same |
+
+For a portable copy, put an empty file named `simple-vault.portable` next to the program: everything then
+stays in `simple-vault-data` beside it. Removing the app does not remove your vaults.
+
 ## Documentation
 
 [Threat model](THREAT_MODEL.md) · [Cryptography](CRYPTOGRAPHY.md) · [Key management](KEY_MANAGEMENT.md) ·
