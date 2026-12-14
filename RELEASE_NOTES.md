@@ -1,7 +1,7 @@
 Simple Vault 1.4: a password manager and encrypted file vault that
 works entirely on your computer. No account, no cloud service, no telemetry.
 
-**Which file?** Take the one that starts `Simple-Vault_1.4.0_` for your system: `.AppImage`,
+**Which file?** Take the one that starts `Simple-Vault_1.4.1_` for your system: `.AppImage`,
 `.deb` or `.rpm` on Linux, `-setup.exe` or `.msi` on Windows, `.dmg` on macOS. Files starting
 `Simple-Vault-Reader_` are the separate, smaller viewer for opening packages, and they are listed
 first because of the alphabet.
@@ -17,6 +17,8 @@ vault.
 - On Linux, a vault's files as a drive, read-only or allowing saves.
 - Signed updates.
 
+**1.4.1** updates the documentation only: the README is now a manual with pictures.
+
 **New in 1.4:** the browser extension works like a browser's own password manager. Click a
 login field and the logins saved for that site appear in a box under it; one click fills them in.
 After you sign in with a new or changed password, the page offers to save it. While your vaults are
@@ -30,7 +32,7 @@ inactivity, sleep or screen lock; a vault's Security settings can lock it on clo
 after updating, and turn off the browser's own offer to save passwords so you are asked once.
 
 **Coming from 1.2.0 or earlier?** Install this version by hand once
-(`sudo dnf install ./Simple-Vault_1.4.0_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
+(`sudo dnf install ./Simple-Vault_1.4.1_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
 copies can't install packages themselves.
 
 **Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser

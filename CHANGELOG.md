@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- The README is now a manual with pictures: first vault, records, importing, files, packages,
+  health checks, backups and settings. The app itself is unchanged.
+
 ## 1.4.0
 
 - Browser extension: click a login field and the logins saved for the site appear in a box under

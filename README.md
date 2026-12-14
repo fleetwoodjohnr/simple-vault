@@ -7,6 +7,8 @@ service, no telemetry.
 of anything you cannot afford to lose. Parts marked *experimental* below are less proven than
 the rest.
 
+![The record list and an open login](docs/screenshots/records.png)
+
 ## What works today
 
 | | |
@@ -94,6 +96,71 @@ sha256sum --check --ignore-missing SHA256SUMS
 minisign -Vm SHA256SUMS -P "$(base64 -d src-tauri/update-keys/active.pub | tail -n 1)"
 gh attestation verify <file> --repo fleetwoodjohnr/simple-vault
 ```
+
+## Using Simple Vault
+
+The app has this guide built in: press the help button on any page.
+
+### Your first vault
+
+![The welcome screen](docs/screenshots/welcome.png)
+
+A vault is an encrypted folder on your computer. Choose a long master password you do not use
+anywhere else (and optionally a keyfile): **nobody can reset it**. Then, in the short setup, choose
+a folder for daily backups and how soon the vault locks when you are away. Print or save the
+**recovery key** and keep it away from the computer; it is the only other way in.
+
+### Passwords and records
+
+* **New** (`Ctrl+N`) makes a record. A new login starts with a generated password, so a title, a
+  username and `Ctrl+Enter` are enough.
+* Select a record and press `Ctrl+C` to copy its password, or `Ctrl+Shift+C` for its username.
+  The clipboard is cleared after the time set in Settings.
+* For one-time codes, paste the setup key or `otpauth://` address into a one-time code field, or
+  read it from a picture of the QR code.
+* Deleted records go to Trash until you empty it; replaced passwords stay in the record's history.
+
+![The password generator](docs/screenshots/generator.png)
+
+### Moving from another password manager
+
+Export from your old one, then use **Import**: a preview shows what will be added and which records
+you already have. Most exports are not encrypted, so delete the file afterwards.
+
+![Importing](docs/screenshots/import.png)
+
+### Files and folders
+
+Added files are copied into the vault and encrypted; your originals stay where they are. Previews
+are decrypted in memory. Exporting writes ordinary, unencrypted files. On Linux, **Open as a
+drive** shows the vault in your file manager.
+
+### Sending something encrypted
+
+A package (`.svpack`, or `.svfile` for one file) is a password-protected copy you can send. The
+recipient opens it with Simple Vault or the free **Simple Vault Reader**; send the password by a
+different route.
+
+![Making an encrypted package](docs/screenshots/encrypt.png)
+
+![Simple Vault Reader opening a package](docs/screenshots/reader.png)
+
+### Health, backups and security
+
+The dashboard shows what is in the vault and what needs attention. The **Security Center** lists
+weak, reused, duplicate, expired and overdue passwords, and checks for breaches only when you ask. Back up to another drive from **Vaults** or the **Security
+Center**; a restore always makes a new folder and checks everything first.
+
+![The dashboard](docs/screenshots/dashboard.png)
+
+![Security Center](docs/screenshots/security.png)
+
+### Locking and settings
+
+Vaults lock after inactivity, sleep and screen lock. Settings has the theme and accent colour,
+clipboard clearing, browser integration and starting in the background.
+
+![Settings, dark theme](docs/screenshots/settings.png)
 
 ## Troubleshooting
 
