@@ -3,7 +3,7 @@
 #   scripts/sign-release.sh v0.1.0             verify the draft's provenance, sign, publish
 #   scripts/sign-release.sh --refresh v0.1.0   renew the 180-day release information
 # Keys: $SIMPLE_VAULT_RELEASE_KEYS or ~/.config/simple-vault-release (active.key, active.key.pub).
-# Needs: gh (signed in), node, `npm ci`.
+# Needs: gh (signed in), node, `npm ci`, unzip, and a Mozilla API key in amo.env beside the keys.
 set -eu
 cd "$(dirname "$0")/.."
 refresh=
@@ -52,7 +52,24 @@ sign "$work/release-meta.json"
 sign "$work/SHA256SUMS"
 base64 -d "$work/SHA256SUMS.sig" > "$work/SHA256SUMS.minisig"
 rm "$work/SHA256SUMS.sig"
-gh release upload "$tag" --repo "$repo" --clobber "$work"/*.sig "$work/SHA256SUMS" "$work/SHA256SUMS.minisig" "$work/latest.json" "$work/release-meta.json"
+
+# Firefox keeps only an extension that Mozilla has signed (unlisted: not in their store). The
+# signed copy is kept here, because Mozilla signs each version once.
+firefox=$keys/firefox/simple-vault-${tag#v}.xpi
+if [ ! -f "$firefox" ]; then
+  [ -f "$keys/amo.env" ] || { echo "no Mozilla API key in $keys/amo.env (see BUILD.md)" >&2; exit 1; }
+  unzip -q "$work/Simple-Vault-extension_${tag#v}.zip" -d "$work/extension"
+  (set -a; . "$keys/amo.env"; npx --no-install web-ext sign --channel unlisted --source-dir "$work/extension" --artifacts-dir "$work/signed")
+  mkdir -p "$keys/firefox"
+  cp "$work"/signed/*.xpi "$firefox"
+fi
+cp "$firefox" "$work/simple-vault.xpi"
+# What installed copies ask for, to update themselves.
+printf '{"addons":{"browser@simplevault.dev":{"updates":[{"version":"%s","update_link":"https://github.com/%s/releases/download/%s/simple-vault.xpi","update_hash":"sha256:%s"}]}}}\n' \
+  "${tag#v}" "$repo" "$tag" "$(sha256sum "$work/simple-vault.xpi" | cut -d' ' -f1)" > "$work/firefox-updates.json"
+
+gh release upload "$tag" --repo "$repo" --clobber "$work"/*.sig "$work/SHA256SUMS" "$work/SHA256SUMS.minisig" "$work/latest.json" "$work/release-meta.json" \
+  "$work/simple-vault.xpi" "$work/firefox-updates.json"
 case "${tag#v}" in
   0.*) gh release edit "$tag" --repo "$repo" --draft=false --prerelease ;;
   *) gh release edit "$tag" --repo "$repo" --draft=false --latest ;;

@@ -4,19 +4,23 @@ use simple_vault_shell::{CmdError, CmdResult, blocking};
 use tauri::{AppHandle, Manager};
 
 use super::vaults::Reauth;
-use crate::browser::{self, Setup, Status};
+use crate::browser::{self, Folders, Setup, Status};
 use crate::state::AppState;
 
-/// Browsers installed as Snap cannot start programs outside their sandbox, and neither can a
-/// Flatpak of this app be started by a browser. (A browser in a Flatpak runs a relay of ours that
-/// is placed in its own folders.)
+/// A Flatpak of this app cannot be started by a browser, nor can a Chromium installed as Snap
+/// start it. (A browser in a Flatpak runs a relay of ours that is placed in its own folders.)
 fn available() -> bool {
-    cfg!(target_os = "linux") && !std::path::Path::new("/.flatpak-info").exists()
+    !std::path::Path::new("/.flatpak-info").exists()
 }
 
-fn folders(app: &AppHandle) -> CmdResult<(std::path::PathBuf, std::path::PathBuf)> {
+fn folders(app: &AppHandle) -> CmdResult<Folders> {
     let find = |r: tauri::Result<std::path::PathBuf>| r.map_err(|e| CmdError::invalid(e.to_string()));
-    Ok((find(app.path().config_dir())?, find(app.path().home_dir())?))
+    Ok(Folders {
+        config: find(app.path().config_dir())?,
+        local: find(app.path().local_data_dir())?,
+        home: find(app.path().home_dir())?,
+        data: app.state::<AppState>().paths.data.clone(),
+    })
 }
 
 /// Starts listening and (re)writes the browsers' manifests. Run at startup too, because an
@@ -26,17 +30,22 @@ pub fn apply(app: &AppHandle) -> CmdResult<Vec<Setup>> {
     if !available() || !state.config().browser.enabled {
         return Ok(Vec::new());
     }
-    let (config, home) = folders(app)?;
-    #[cfg(target_os = "linux")]
-    browser::start(app, &home)?;
-    Ok(browser::register(&config, &home, &state.paths.data, &simple_vault_core::paths::program()?)?)
+    let folders = folders(app)?;
+    browser::start(app, &folders.home)?;
+    let program = simple_vault_core::paths::program()?;
+    Ok(browser::register(std::env::consts::OS, &folders, &program, &browser::set_key)?)
 }
 
 #[tauri::command]
-pub fn browser_get(app: AppHandle) -> CmdResult<Status> {
-    let browser = app.state::<AppState>().config().browser;
-    let browsers = apply(&app)?;
-    Ok(Status { available: available(), enabled: browser.enabled, browsers, pairings: browser.pairings })
+pub async fn browser_get(app: AppHandle) -> CmdResult<Status> {
+    // Off the main thread: on Windows, writing the registry starts a program for each key.
+    blocking(move || {
+        let browser = app.state::<AppState>().config().browser;
+        let browsers = apply(&app)?;
+        let os = std::env::consts::OS;
+        Ok(Status { os, available: available(), enabled: browser.enabled, browsers, pairings: browser.pairings })
+    })
+    .await
 }
 
 /// Turning it on needs the master password of an open vault. Turning it off forgets every
@@ -62,10 +71,8 @@ pub async fn browser_set(app: AppHandle, enabled: bool, id: Option<String>, auth
         if enabled {
             apply(&app)?;
         } else {
-            #[cfg(target_os = "linux")]
             browser::stop(&app);
-            let (config, home) = folders(&app)?;
-            browser::unregister(&config, &home, &state.paths.data);
+            browser::unregister(std::env::consts::OS, &folders(&app)?, &browser::delete_key);
         }
         Ok(())
     })
@@ -74,10 +81,7 @@ pub async fn browser_set(app: AppHandle, enabled: bool, id: Option<String>, auth
 
 #[tauri::command]
 pub fn browser_pair_answer(app: AppHandle, allow: bool) {
-    #[cfg(target_os = "linux")]
     app.state::<browser::Server>().answer_pairing(allow);
-    #[cfg(not(target_os = "linux"))]
-    let _ = (app, allow);
 }
 
 #[tauri::command]

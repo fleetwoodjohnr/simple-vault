@@ -43,7 +43,8 @@ All of it by the project itself, mostly on Linux x86_64.
   never run on a computer that has it.
 - Security keys: never used with a real one.
 - Sync: no hosted service (Nextcloud, AWS and so on), and never over a real network.
-- Browser extension: only loaded unpacked in Chromium.
+- Browser extension: only loaded unpacked in Chromium on Linux. Not tried in Chrome, Edge or
+  Firefox, or on Windows or macOS.
 - Imports: only sample files written for the tests, not exports from each product.
 - Drives: only ordinary file operations, not particular editors or file managers.
 - Linux on ARM, the Arch package and the Flatpak.

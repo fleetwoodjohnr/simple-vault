@@ -34,13 +34,32 @@ cases that must be refused. Both need `tauri-driver`, `WebKitWebDriver`, `Xvfb` 
 2. Tag `vX.Y.Z` and push the tag. CI builds everything and creates a **draft** release with
    provenance.
 3. On the computer holding the key: `scripts/sign-release.sh vX.Y.Z`. It verifies the checksums
-   and provenance, signs, publishes and updates the beta feed. Start the draft's AppImage once
+   and provenance, has Mozilla sign the Firefox extension, signs, publishes and updates the beta
+   feed. Start the draft's AppImage once
    before signing it.
 4. Run the "Verify release" workflow with the previous version and `update_to` the new one.
 
 Release information expires after 180 days; renew it with
 `scripts/sign-release.sh --refresh vX.Y.Z`. Until renewed, copies report that they cannot confirm
 updates and will not install by themselves.
+
+### Firefox extension
+
+Firefox only keeps an extension Mozilla has signed. The release script submits it unlisted (not
+shown in Mozilla's store). Create an account at addons.mozilla.org, generate API credentials
+(Developer Hub → *Manage API Keys*) and put them in `~/.config/simple-vault-release/amo.env`:
+
+```sh
+WEB_EXT_API_KEY=user:...
+WEB_EXT_API_SECRET=...
+```
+
+Mozilla signs each version once. The signed file is kept in `firefox/` beside the keys and reused;
+if signing times out, download the file from the Developer Hub once it is approved, save it there
+as `simple-vault-X.Y.Z.xpi` and run the script again.
+
+To try an unsigned extension while developing: `about:debugging` → *This Firefox* → *Load
+Temporary Add-on*, then `extension/manifest.json`.
 
 ### Keys
 

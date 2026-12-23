@@ -339,7 +339,6 @@ pub fn unlock_with(app: &AppHandle, id: &str, kind: SlotKind, factors: &Factors)
     let warnings = vault.warnings.clone();
     state.insert(id, vault);
     // Warnings are for the person to read, in the window.
-    #[cfg(target_os = "linux")]
     if warnings.is_empty() {
         crate::browser::unlocked(app);
     }

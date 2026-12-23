@@ -9,5 +9,12 @@
   "permissions": ["nativeMessaging", "activeTab", "scripting", "storage"],
   "background": { "service_worker": "background.js", "scripts": ["background.js"] },
   "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["fill.js", "content.js"], "run_at": "document_idle" }],
-  "browser_specific_settings": { "gecko": { "id": "browser@simplevault.dev", "strict_min_version": "121.0" } }
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "browser@simplevault.dev",
+      "strict_min_version": "142.0",
+      "update_url": "https://github.com/fleetwoodjohnr/simple-vault/releases/latest/download/firefox-updates.json",
+      "data_collection_permissions": { "required": ["authenticationInfo", "browsingActivity"] }
+    }
+  }
 }

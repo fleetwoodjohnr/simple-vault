@@ -27,8 +27,11 @@ fn write_frame(to: &mut impl Write, body: &[u8]) -> io::Result<()> {
 }
 
 fn main() {
-    // The browser passes the extension's origin first. The app is told it as a frame of its own.
-    let origin = std::env::args().nth(1).unwrap_or_default();
+    // Chromium-family browsers pass the extension's origin first, Firefox the host manifest's path
+    // and then the extension's ID. The app is told it as a frame of its own.
+    let mut args = std::env::args().skip(1);
+    let first = args.next().unwrap_or_default();
+    let origin = if first.starts_with("chrome-extension://") { first } else { args.next().unwrap_or_default() };
     let socket = std::env::current_exe().map(|me| me.with_file_name("browser.sock"));
     let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
     while let Ok(request) = read_frame(&mut input, MAX_REQUEST) {

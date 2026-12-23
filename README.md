@@ -25,7 +25,7 @@ the rest.
 | Desktop | Built-in help, system tray, notifications, optional system-wide quick-search shortcut (X11, Windows, macOS; not Wayland), “Encrypt with Simple Vault” file-manager menu (Linux tested by script; Windows **untested**; not on macOS) |
 | Sync | **Experimental.** WebDAV or S3-compatible storage over HTTPS, encrypted before it leaves; tested against rclone’s WebDAV and S3 servers on one computer, **not against any hosted service**. A folder synced by another program also works |
 | Security keys | **Experimental, never used with a real key.** A FIDO2 key with a PIN (`hmac-secret`) as an extra way to unlock; the master password keeps working. Linux only, not in the Flatpak |
-| Browser extension | **Experimental.** Saved logins offered under the login field and filled with a click, an offer to save new and changed passwords after you sign in, one-time codes, new passwords, warnings on lookalike sites. The app can start in the background when you log in, so the extension works with its window closed. Linux app only; tested unpacked in Chromium. Chrome, Edge and Brave share its engine but have not been tried, nor has Firefox. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge) are served through a small relay program the app places in the browser's own data folder; in Brave's Flatpak the extension has been loaded from the folder the app prepares and has reached the app through the relay (headless, not yet paired by a person). Snap browsers cannot use it. Not in any extension store |
+| Browser extension | **Experimental.** Saved logins offered under the login field and filled with a click, an offer to save new and changed passwords after you sign in, one-time codes, new passwords, warnings on lookalike sites. The app can start in the background when you log in, so the extension works with its window closed. Chrome, Chromium, Brave, Edge and Firefox on Linux, Windows and macOS; not Safari. Tried unpacked in Chromium on Linux only: the other browsers, and Windows and macOS, have not been tried by a person. Browsers installed as Flatpak (Brave, Chrome, Chromium, Edge, Firefox) are served through a small relay program the app places in the browser's own data folder; in Brave's Flatpak the extension has been loaded from the folder the app prepares and has reached the app through the relay (headless, not yet paired by a person). Chromium installed as Snap cannot use it. Not in any extension store |
 | Drive | Show a vault’s files as a drive in your file manager, read-only or allowing saves of up to 256 MB a file (Linux with `fuse3`; not in the Flatpak). Closed by lock, sleep and screen lock; locking discards unsaved changes. Tried with ordinary file operations, **not with particular editors**; some editors’ backup-style saving leaves a file’s earlier versions in the Trash |
 | Windows Hello | **Experimental, never run on a computer with Hello.** An extra way to unlock on that computer; the master password keeps working. Windows only |
 | Backups | Full or incremental, scheduled, previewed and verified before restore |
@@ -57,14 +57,18 @@ publisher is unknown.
 
 ### Browser extension
 
-1. In Simple Vault turn on Settings → *Browser integration*. The app puts a copy of the extension
-   where each browser it finds can load it (for a Flatpak browser, inside that browser's own
-   folder) and keeps it up to date.
-2. Follow the steps the same page shows for your browser. Chromium, Chrome, Edge, Brave: open the
-   extensions page, turn on developer mode, choose *Load unpacked* and pick the folder shown (the
-   page copies it for you; press Ctrl+L in the picker and paste). Firefox: `about:debugging` →
-   *This Firefox* → *Load Temporary Add-on*, then `manifest.json` in that folder; it is forgotten
-   when Firefox closes, because it is not signed by Mozilla.
+1. In Simple Vault turn on Settings → *Browser integration*. The app tells each browser it finds
+   how to reach it, and puts a copy of the extension where that browser can load it (for a Flatpak
+   browser, inside that browser's own folder) and keeps it up to date.
+2. Follow the steps the same page shows for your browser.
+   - **Chrome, Chromium, Brave, Edge:** open the extensions page, turn on developer mode, choose
+     *Load unpacked* and pick the folder shown (the page copies it for you). The folder is hidden:
+     in the picker press Ctrl+L (Linux) or Cmd+Shift+G (macOS), or paste it into the *Folder* box
+     (Windows).
+   - **Firefox:** download `simple-vault.xpi` from the latest release, open `about:addons`, press
+     the gear button and choose *Install Add-on From File*. Mozilla has signed it, so Firefox keeps
+     it and updates it.
+   - **Safari:** not supported.
 3. Click the Simple Vault button in the browser's toolbar, press *Connect*, and allow it in the app
    if the two codes match.
 4. So that it works with the window closed: Settings → *Start in the background when you log in*.
@@ -171,7 +175,7 @@ clipboard clearing, browser integration and starting in the background.
 | The AppImage does not start | Install `libfuse2`, or run it with `--appimage-extract-and-run` |
 | No tray icon | Install the appindicator library (`libayatana-appindicator`); the Flatpak has none |
 | No *Open as a drive* button | Linux only; install `fuse3`. Not available in the Flatpak |
-| The browser extension cannot connect | Turn on Settings → *Browser integration* and check that the page shows steps for your browser; if it was installed after the app started, restart the app. Then restart the browser. Snap browsers cannot connect |
+| The browser extension cannot connect | Turn on Settings → *Browser integration* and check that the page shows steps for your browser; a browser must have been started once to be found, and one installed after the app started is found when you open Settings. Then restart the browser. Chromium installed as Snap cannot connect |
 | An update says it cannot confirm it is current | The release information is more than 180 days old; download from the releases page and verify it as above |
 | Windows or macOS warns about an unknown publisher | Expected: the builds have no code-signing certificate. Verify the download first |
 
