@@ -67,7 +67,8 @@ publisher is unknown.
      (Windows).
    - **Firefox:** download `simple-vault.xpi` from the latest release, open `about:addons`, press
      the gear button and choose *Install Add-on From File*. Mozilla has signed it, so Firefox keeps
-     it and updates it.
+     it and updates it. You can instead have Mozilla sign your own copy, under your own account,
+     with *Sign your own Firefox extension* on the same page; that copy does not update itself.
    - **Safari:** not supported.
 3. Click the Simple Vault button in the browser's toolbar, press *Connect*, and allow it in the app
    if the two codes match.

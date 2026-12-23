@@ -40,7 +40,7 @@ const MAX_ORIGIN: usize = 256;
 const RELAY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/relay"));
 /// The extension, written where each browser can load it unpacked, so it needs no download and
 /// stays in step with the app.
-const EXTENSION: [(&str, &[u8]); 9] = [
+pub const EXTENSION: [(&str, &[u8]); 9] = [
     ("manifest.json", include_bytes!("../../extension/manifest.json")),
     ("background.js", include_bytes!("../../extension/background.js")),
     ("content.js", include_bytes!("../../extension/content.js")),
@@ -137,7 +137,8 @@ fn respond(state: &AppState, message: Message, hooks: &Hooks) -> CmdResult<Value
     if !config.browser.enabled {
         return Err(CmdError::new("disabled", "Browser integration is turned off in Simple Vault."));
     }
-    if message.origin != CHROMIUM_ORIGIN && message.origin != FIREFOX_ID {
+    let own = config.browser.firefox_id.as_deref();
+    if message.origin != CHROMIUM_ORIGIN && message.origin != FIREFOX_ID && own != Some(&message.origin) {
         return Err(CmdError::new("unpaired", "this extension is not Simple Vault's"));
     }
     if let Request::Pair { name, code } = &message.request {
@@ -674,7 +675,14 @@ pub fn set_key(_: &str, _: &Path) -> io::Result<()> {
 pub fn delete_key(_: &str) {}
 
 /// Writes the host manifest and the extension for every installed browser.
-pub fn register(os: &str, folders: &Folders, program: &Path, set_key: &dyn Fn(&str, &Path) -> io::Result<()>) -> io::Result<Vec<Setup>> {
+/// `own`: the ID of the person's own signed copy for Firefox, if they made one.
+pub fn register(
+    os: &str,
+    folders: &Folders,
+    program: &Path,
+    own: Option<&str>,
+    set_key: &dyn Fn(&str, &Path) -> io::Result<()>,
+) -> io::Result<Vec<Setup>> {
     let mut done = Vec::new();
     for browser in browsers(os, folders) {
         if !browser.present.is_dir() {
@@ -687,7 +695,7 @@ pub fn register(os: &str, folders: &Folders, program: &Path, set_key: &dyn Fn(&s
         };
         let mut manifest = json!({ "name": HOST_NAME, "description": "Simple Vault", "path": path, "type": "stdio" });
         if browser.firefox {
-            manifest["allowed_extensions"] = json!([FIREFOX_ID]);
+            manifest["allowed_extensions"] = json!(std::iter::once(FIREFOX_ID).chain(own).collect::<Vec<_>>());
         } else {
             manifest["allowed_origins"] = json!([CHROMIUM_ORIGIN]);
         }
@@ -780,6 +788,17 @@ mod tests {
         assert!(ask(&state, ours, &token, fill("https://evil.net/"), true)["password"].is_null());
         assert_eq!(ask(&state, ours, &token, json!({ "type": "items_list" }), true)["error"], "invalid");
 
+        // A copy the person signed themselves is let in, once the app has had it signed.
+        let mine = json!({ "type": "pair", "name": "Firefox", "code": "654321" });
+        assert_eq!(ask(&state, "sv-me@simplevault.dev", "", mine.clone(), true)["error"], "unpaired");
+        state
+            .update_config(|c| {
+                c.browser.firefox_id = Some("sv-me@simplevault.dev".into());
+                Ok(())
+            })
+            .unwrap();
+        assert!(ask(&state, "sv-me@simplevault.dev", "", mine, true)["token"].is_string());
+
         let known = |user: &str, password: &str| json!({ "type": "known", "url": page, "username": user, "password": password });
         assert_eq!(ask(&state, ours, &token, known("me", "s3cret"), true), json!({ "status": "same" }));
         let changed = ask(&state, ours, &token, known("me", "new one"), true);
@@ -841,7 +860,7 @@ mod tests {
         std::fs::create_dir_all(config.join("chromium")).unwrap();
         // A newer Firefox, which keeps its profiles there.
         std::fs::create_dir_all(config.join("mozilla/firefox")).unwrap();
-        let found = register("linux", &at, Path::new("/opt/sv"), &no_keys).unwrap();
+        let found = register("linux", &at, Path::new("/opt/sv"), None, &no_keys).unwrap();
         assert_eq!(
             found.iter().map(|b| (b.name, b.page)).collect::<Vec<_>>(),
             [("Chromium", "chrome://extensions"), ("Firefox", "about:addons")]
@@ -870,7 +889,8 @@ mod tests {
         for folder in ["Google/Chrome", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Firefox"] {
             std::fs::create_dir_all(at.config.join(folder)).unwrap();
         }
-        let found = register("macos", &at, Path::new("/Applications/Simple Vault.app/Contents/MacOS/simple-vault"), &no_keys).unwrap();
+        let found =
+            register("macos", &at, Path::new("/Applications/Simple Vault.app/Contents/MacOS/simple-vault"), None, &no_keys).unwrap();
         assert_eq!(found.iter().map(|b| b.name).collect::<Vec<_>>(), ["Chrome", "Brave", "Edge", "Firefox"]);
         for folder in ["Google/Chrome", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Mozilla"] {
             assert!(at.config.join(folder).join("NativeMessagingHosts/dev.simplevault.browser.json").is_file(), "{folder}");
@@ -888,7 +908,7 @@ mod tests {
             keys.borrow_mut().push((key.to_string(), std::fs::read_to_string(manifest)?));
             Ok(())
         };
-        let found = register("windows", &at, Path::new(r"C:\Program Files\Simple Vault\simple-vault.exe"), &set).unwrap();
+        let found = register("windows", &at, Path::new(r"C:\Program Files\Simple Vault\simple-vault.exe"), None, &set).unwrap();
         assert_eq!(found.iter().map(|b| b.name).collect::<Vec<_>>(), ["Brave", "Firefox"]);
         let keys = keys.into_inner();
         let names: Vec<_> = keys.iter().map(|(key, _)| key.as_str()).collect();
@@ -917,7 +937,7 @@ mod tests {
         let app = home.join(".var/app/com.brave.Browser");
         std::fs::create_dir_all(app.join("config/BraveSoftware/Brave-Browser")).unwrap();
         assert_eq!(sandboxes(&home), [app.join("data/simple-vault")]);
-        let found = register("linux", &at, Path::new("/usr/bin/simple-vault"), &no_keys).unwrap();
+        let found = register("linux", &at, Path::new("/usr/bin/simple-vault"), None, &no_keys).unwrap();
         assert_eq!((found[0].name, found[0].page), ("Brave (Flatpak)", "brave://extensions"));
         assert_eq!(found[0].folder, app.join("data/simple-vault/extension"), "a folder the sandbox can read");
         assert!(found[0].folder.join("popup.js").is_file());

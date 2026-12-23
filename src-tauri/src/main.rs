@@ -6,6 +6,7 @@ mod commands;
 mod drive;
 mod integrate;
 mod net;
+mod sign;
 mod state;
 
 use simple_vault_core::config::Prefs;
@@ -339,6 +340,8 @@ fn main() {
             commands::browser::browser_set,
             commands::browser::browser_pair_answer,
             commands::browser::browser_unpair,
+            commands::browser::firefox_key,
+            commands::browser::firefox_sign,
             commands::fido::security_key_available,
             commands::fido::vault_enable_security_key,
             commands::fido::vault_unlock_security_key,

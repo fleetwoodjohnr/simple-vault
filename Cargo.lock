@@ -5037,10 +5037,12 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 name = "simple-vault"
 version = "1.4.1"
 dependencies = [
+ "base64 0.22.1",
  "ctap-hid-fido2",
  "dirs",
  "fuser",
  "hex",
+ "hmac",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -5060,6 +5062,7 @@ dependencies = [
  "uds_windows",
  "ureq",
  "url",
+ "zip",
 ]
 
 [[package]]
