@@ -2,6 +2,7 @@
 //! signed, so this sends the built-in one to addons.mozilla.org under the person's own key,
 //! unlisted (not shown in their store), and brings back the signed file. Only when asked to.
 
+use std::cell::Cell;
 use std::io::{Cursor, Write};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use simple_vault_core::{Zeroizing, crypto};
 use simple_vault_shell::{CmdError, CmdResult};
+use ureq::config::IpFamily;
 
 pub const AMO: &str = "https://addons.mozilla.org/api/v5/";
 /// The signed extension is a few dozen kilobytes; answers are smaller still.
@@ -66,7 +68,11 @@ fn refused(what: &str) -> CmdError {
 }
 
 struct Client<'a> {
-    agent: ureq::Agent,
+    /// One takes either address family, the other IPv4 only: some networks reset Mozilla's IPv6
+    /// connections, and the first then never goes on to try the other.
+    agents: [ureq::Agent; 2],
+    /// Which of them last got through.
+    way: Cell<usize>,
     base: &'a str,
     key: &'a Key,
     /// Between one try and the next.
@@ -92,7 +98,7 @@ impl Client<'_> {
                 .header("Content-Type", content)
                 .body(body)
                 .map_err(|e| CmdError::invalid(e.to_string()))?;
-            let answer = self.agent.run(request).and_then(|mut reply| {
+            let answer = self.agents[self.way.get()].run(request).and_then(|mut reply| {
                 let status = reply.status().as_u16();
                 Ok((status, reply.body_mut().with_config().limit(MAX_REPLY).read_to_vec()?))
             });
@@ -100,7 +106,10 @@ impl Client<'_> {
             match answer {
                 Ok(answer) => return Ok(answer),
                 Err(e) if tries == 0 => return Err(CmdError::new("network", format!("Could not reach Mozilla: {e}"))),
-                Err(_) => std::thread::sleep(self.pause),
+                Err(_) => {
+                    self.way.set(1 - self.way.get());
+                    std::thread::sleep(self.pause);
+                }
             }
         }
     }
@@ -136,15 +145,18 @@ fn wait<T>(patience: Duration, pause: Duration, mut ask: impl FnMut() -> CmdResu
 
 /// Has Mozilla sign `package` as `version` of the add-on `id`, and returns the signed file.
 pub fn sign(base: &str, key: &Key, id: &str, version: &str, package: &[u8], patience: Duration, pause: Duration) -> CmdResult<Vec<u8>> {
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(60)))
-        // Plain HTTP only for the tests' stand-in.
-        .https_only(!(cfg!(test) && base.starts_with("http://127.0.0.1:")))
-        .http_status_as_error(false)
-        .user_agent("simple-vault")
-        .build()
-        .into();
-    let client = Client { agent, base, key, pause };
+    let agent = |family| -> ureq::Agent {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(60)))
+            // Plain HTTP only for the tests' stand-in.
+            .https_only(!(cfg!(test) && base.starts_with("http://127.0.0.1:")))
+            .http_status_as_error(false)
+            .user_agent("simple-vault")
+            .ip_family(family)
+            .build()
+            .into()
+    };
+    let client = Client { agents: [agent(IpFamily::Any), agent(IpFamily::Ipv4Only)], way: Cell::new(0), base, key, pause };
     let addon = format!("{base}addons/addon/{id}/");
     let get = |url: &str| client.json("GET", url, "application/json", b"");
 

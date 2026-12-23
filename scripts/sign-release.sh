@@ -59,7 +59,7 @@ firefox=$keys/firefox/simple-vault-${tag#v}.xpi
 if [ ! -f "$firefox" ]; then
   [ -f "$keys/amo.env" ] || { echo "no Mozilla API key in $keys/amo.env (see BUILD.md)" >&2; exit 1; }
   unzip -q "$work/Simple-Vault-extension_${tag#v}.zip" -d "$work/extension"
-  (set -a; . "$keys/amo.env"; npx --no-install web-ext sign --channel unlisted --source-dir "$work/extension" --artifacts-dir "$work/signed")
+  (set -a; . "$keys/amo.env"; NODE_OPTIONS=--dns-result-order=ipv4first npx --no-install web-ext sign --channel unlisted --source-dir "$work/extension" --artifacts-dir "$work/signed")
   mkdir -p "$keys/firefox"
   cp "$work"/signed/*.xpi "$firefox"
 fi
