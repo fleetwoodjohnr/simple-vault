@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - Browser extension on Windows and macOS, as well as Linux: Chrome, Chromium, Brave, Edge and
   Firefox. Safari is not supported.
