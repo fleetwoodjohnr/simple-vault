@@ -228,4 +228,4 @@ export interface BrowserPairing { name: string; origin: string; token: string; a
 export interface DriveStatus { available: boolean; path: string | null }
 /** A browser that was found, and where its copy of the extension is. */
 export interface BrowserSetup { name: string; firefox: boolean; page: string; folder: string }
-export interface BrowserStatus { available: boolean; enabled: boolean; browsers: BrowserSetup[]; pairings: BrowserPairing[] }
+export interface BrowserStatus { os: 'linux' | 'macos' | 'windows'; available: boolean; enabled: boolean; browsers: BrowserSetup[]; pairings: BrowserPairing[] }

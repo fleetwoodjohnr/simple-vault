@@ -159,7 +159,7 @@ export function SettingsPage() {
             <>
               {toggle('close_to_tray', 'Keep running in the system tray when closed', "Vaults stay unlocked unless a vault's Security settings lock it on close.")}
               {info.autostart && (
-                <Row title="Start in the background when you log in" hint="Keeps the browser extension working. Open Simple Vault from the app menu to show the window.">
+                <Row title="Start in the background when you log in" hint="Keeps the browser extension working. Open Simple Vault as usual to show the window.">
                   <Switch
                     label="Start in the background when you log in"
                     checked={prefs.start_at_login}
@@ -285,7 +285,7 @@ function BrowserCard() {
     await load()
   }
 
-  const steps = status.browsers.map((b) => <BrowserSteps key={b.name} browser={b} />)
+  const steps = status.browsers.map((b) => <BrowserSteps key={b.name} browser={b} os={status.os} />)
   return (
     <Card title="Browser extension">
       <Row
@@ -293,7 +293,7 @@ function BrowserCard() {
         hint={
           status.available
             ? 'Lets the Simple Vault extension fill and save logins while a vault is unlocked. Turn it on, then add the extension to your browser with the steps below.'
-            : 'Not available here yet: it works with the AppImage and system packages on Linux.'
+            : 'Not available in the Flatpak of Simple Vault: a browser cannot start it.'
         }
       >
         {status.available && <Switch label="Browser integration" checked={status.enabled} onChange={(on) => void turn(on)} />}
@@ -307,7 +307,10 @@ function BrowserCard() {
       ))}
       {status.enabled &&
         (!steps.length ? (
-          <Row title="No browser found" hint="Install Chromium, Chrome, Brave, Edge or Firefox, from your distribution or Flathub, then open this page again. Browsers installed as Snap cannot reach the app." />
+          <Row
+            title="No browser found"
+            hint={`Install Chromium, Chrome, Brave, Edge or Firefox and start it once, then open this page again.${status.os === 'linux' ? ' Chromium installed as Snap cannot reach the app.' : ''}`}
+          />
         ) : status.pairings.length ? (
           <details className="py-2.5">
             <summary className="cursor-pointer text-[13px] font-medium">Add the extension to another browser</summary>
@@ -320,8 +323,19 @@ function BrowserCard() {
   )
 }
 
-/** The steps for adding the extension to one browser, from the copy the app keeps up to date. */
-function BrowserSteps({ browser: b }: { browser: BrowserSetup }) {
+/** Where Mozilla's signed copy of the extension is published, with each release. */
+const FIREFOX_DOWNLOAD = 'https://github.com/fleetwoodjohnr/simple-vault/releases/latest/download/simple-vault.xpi'
+
+/** How to get to the extension's folder in each system's file picker. */
+const PICKER = {
+  linux: 'The folder is hidden: press Ctrl+L in the picker, paste the folder, and press Enter.',
+  macos: 'The folder is hidden: press Cmd+Shift+G in the picker, paste the folder, press Enter, then Select.',
+  windows: 'Paste the folder into the “Folder” box of the picker, press Enter, then Select Folder.',
+}
+
+/** The steps for adding the extension to one browser. Chromium's engine loads the copy the app
+ * keeps up to date; Firefox only keeps a copy signed by Mozilla. */
+function BrowserSteps({ browser: b, os }: { browser: BrowserSetup; os: BrowserStatus['os'] }) {
   const copy = (text: string) => run(async () => copied(await api.copyText(text)))
   return (
     <div className="border-b border-border py-2.5 last:border-0">
@@ -330,10 +344,10 @@ function BrowserSteps({ browser: b }: { browser: BrowserSetup }) {
         {b.firefox ? (
           <>
             <li>
-              Open <code className="select-text">{b.page}</code> in Firefox and press <b>Load Temporary Add-on</b>.
+              Download <b>simple-vault.xpi</b>: paste the download address into any browser.
             </li>
             <li>
-              Press Ctrl+L in the file picker, paste the folder, and choose <b>manifest.json</b> in it. Firefox forgets the extension when it closes, because Mozilla has not signed it.
+              Open <code className="select-text">{b.page}</code> in Firefox, press the gear button, choose <b>Install Add-on From File</b> and pick the file. Firefox keeps it and updates it.
             </li>
           </>
         ) : (
@@ -342,7 +356,7 @@ function BrowserSteps({ browser: b }: { browser: BrowserSetup }) {
               Open <code className="select-text">{b.page}</code> in {b.name} (paste it into the address bar) and turn on <b>Developer mode</b>.
             </li>
             <li>
-              Press <b>Load unpacked</b>. The folder is hidden: press Ctrl+L in the picker, paste the folder, and press Enter.
+              Press <b>Load unpacked</b>. {PICKER[os]}
             </li>
           </>
         )}
@@ -354,11 +368,11 @@ function BrowserSteps({ browser: b }: { browser: BrowserSetup }) {
         <Btn size="sm" variant="ghost" onClick={() => copy(b.page)}>
           Copy address
         </Btn>
-        <Btn size="sm" variant="ghost" onClick={() => copy(b.folder)}>
-          Copy folder
+        <Btn size="sm" variant="ghost" onClick={() => copy(b.firefox ? FIREFOX_DOWNLOAD : b.folder)}>
+          {b.firefox ? 'Copy download address' : 'Copy folder'}
         </Btn>
-        <code className="min-w-0 select-text truncate text-[11.5px] text-text-3" title={b.folder}>
-          {b.folder}
+        <code className="min-w-0 select-text truncate text-[11.5px] text-text-3" title={b.firefox ? FIREFOX_DOWNLOAD : b.folder}>
+          {b.firefox ? FIREFOX_DOWNLOAD : b.folder}
         </code>
       </div>
     </div>

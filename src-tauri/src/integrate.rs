@@ -2,10 +2,19 @@
 //! Settings. Linux: KDE service menu and Nautilus/Nemo scripts. Windows: per-user registry keys.
 //! macOS would need a signed Finder extension and is not offered.
 //!
-//! Also starting hidden at login (Linux: an XDG autostart entry), for the browser extension.
+//! Also starting hidden at login, for the browser extension: an XDG autostart entry on Linux, the
+//! `Run` registry key on Windows and a LaunchAgent on macOS.
 
 #[cfg(any(target_os = "linux", windows))]
 const LABEL: &str = "Encrypt with Simple Vault";
+
+/// Runs `reg.exe`, without a console window; whether it succeeded.
+#[cfg(windows)]
+pub fn reg(args: &[&str]) -> std::io::Result<bool> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    Ok(std::process::Command::new("reg").args(args).creation_flags(CREATE_NO_WINDOW).output()?.status.success())
+}
 
 #[cfg(target_os = "linux")]
 mod platform {
@@ -157,19 +166,12 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use std::io;
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
 
     use simple_vault_core::paths::program;
 
-    use super::LABEL;
+    use super::{LABEL, reg};
 
     const KEYS: [&str; 2] = [r"HKCU\Software\Classes\*\shell\SimpleVault", r"HKCU\Software\Classes\Directory\shell\SimpleVault"];
-
-    fn reg(args: &[&str]) -> io::Result<bool> {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        Ok(Command::new("reg").args(args).creation_flags(CREATE_NO_WINDOW).output()?.status.success())
-    }
 
     pub fn status() -> Option<bool> {
         reg(&["query", KEYS[0]]).ok()
@@ -209,14 +211,98 @@ pub use platform::{set, status};
 #[cfg(target_os = "linux")]
 pub use platform::{autostart, autostart_available};
 
-// ponytail: Linux only, like the browser extension it serves. Windows: a Run key under HKCU;
-// macOS: a LaunchAgent. Add them when the extension works there.
-#[cfg(not(target_os = "linux"))]
-pub fn autostart_available() -> bool {
-    false
+#[cfg(windows)]
+mod login {
+    use std::io;
+
+    use simple_vault_core::paths::program;
+
+    use super::reg;
+
+    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const VALUE: &str = "Simple Vault";
+
+    pub fn autostart(enabled: bool) -> io::Result<()> {
+        let ok = if enabled {
+            let command = format!("\"{}\" --background", program()?.display());
+            reg(&["add", KEY, "/v", VALUE, "/d", &command, "/f"])?
+        } else {
+            !reg(&["query", KEY, "/v", VALUE])? || reg(&["delete", KEY, "/v", VALUE, "/f"])?
+        };
+        if !ok {
+            return Err(io::Error::other("the registry could not be changed"));
+        }
+        Ok(())
+    }
+}
+
+/// A LaunchAgent that starts the program hidden at login.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod agent {
+    use std::fs;
+    use std::io;
+    use std::path::Path;
+
+    pub fn write(home: &Path, program: Option<&str>) -> io::Result<()> {
+        let folder = home.join("Library/LaunchAgents");
+        let path = folder.join("dev.simplevault.desktop.plist");
+        let Some(program) = program else {
+            return match fs::remove_file(path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            };
+        };
+        let program = program.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let plist = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <plist version=\"1.0\"><dict>\n\
+             <key>Label</key><string>dev.simplevault.desktop</string>\n\
+             <key>ProgramArguments</key><array><string>{program}</string><string>--background</string></array>\n\
+             <key>RunAtLoad</key><true/>\n\
+             </dict></plist>\n"
+        );
+        fs::create_dir_all(folder)?;
+        fs::write(path, plist)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #![allow(clippy::unwrap_used)]
+
+        #[test]
+        fn starts_hidden_at_login_until_turned_off() {
+            let tmp = tempfile::tempdir().unwrap();
+            let path = tmp.path().join("Library/LaunchAgents/dev.simplevault.desktop.plist");
+            super::write(tmp.path(), Some("/Apps/A & B.app/Contents/MacOS/simple-vault")).unwrap();
+            let plist = std::fs::read_to_string(&path).unwrap();
+            assert!(plist.contains("<string>/Apps/A &amp; B.app/Contents/MacOS/simple-vault</string><string>--background</string>"));
+            super::write(tmp.path(), None).unwrap();
+            super::write(tmp.path(), None).unwrap();
+            assert!(!path.exists());
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod login {
+    use std::io;
+
+    use simple_vault_core::paths::program;
+
+    pub fn autostart(enabled: bool) -> io::Result<()> {
+        let home = dirs::home_dir().ok_or_else(|| io::Error::other("no home folder"))?;
+        if !enabled {
+            return super::agent::write(&home, None);
+        }
+        let program = program()?;
+        super::agent::write(&home, Some(program.to_str().ok_or_else(|| io::Error::other("the program path is not valid text"))?))
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn autostart(_: bool) -> std::io::Result<()> {
-    Err(std::io::Error::other("starting at login is not available on this system"))
+pub use login::autostart;
+
+#[cfg(not(target_os = "linux"))]
+pub fn autostart_available() -> bool {
+    true
 }

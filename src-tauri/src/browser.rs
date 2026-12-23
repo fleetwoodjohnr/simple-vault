@@ -3,10 +3,11 @@
 //! reach. The app answers a short list of requests, each from a paired extension, and gives out
 //! a secret only for the web address it was saved for.
 //!
-//! Off until turned on in Settings. Linux only.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+//! Off until turned on in Settings.
 
 use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,9 @@ use simple_vault_core::generate::{Recipe, generate};
 use simple_vault_core::paths::AppPaths;
 use simple_vault_core::{Uuid, Zeroizing, crypto, now, web};
 use simple_vault_shell::{CmdError, CmdResult};
+// The same sockets on Windows. One is a file, so the folder it is in decides who can reach it.
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 use crate::state::AppState;
 
@@ -32,6 +36,7 @@ const MAX_ANSWER: usize = 1024 * 1024;
 const MAX_ORIGIN: usize = 256;
 /// The program a browser in a Flatpak sandbox starts instead of this one: it cannot run this
 /// program (its libraries are not in the sandbox) or see the app's socket. See `relay.rs`.
+#[cfg(unix)]
 const RELAY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/relay"));
 /// The extension, written where each browser can load it unpacked, so it needs no download and
 /// stays in step with the app.
@@ -275,7 +280,9 @@ fn with_origin(request: &[u8], origin: &str) -> io::Result<Zeroizing<Vec<u8>>> {
 
 pub fn socket_path(paths: &AppPaths) -> PathBuf {
     let isolated = paths.portable || std::env::var_os("SIMPLE_VAULT_HOME").is_some();
-    match std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !isolated && Path::new(d).is_absolute()) {
+    // Linux only: elsewhere a browser and the app need not agree on such a variable.
+    let shared = cfg!(target_os = "linux") && !isolated;
+    match std::env::var_os("XDG_RUNTIME_DIR").filter(|d| shared && Path::new(d).is_absolute()) {
         Some(runtime) => Path::new(&runtime).join("simple-vault").join("browser.sock"),
         None => paths.data.join("browser").join("browser.sock"),
     }
@@ -294,9 +301,7 @@ pub fn caller(args: &[String]) -> Option<&str> {
 }
 
 /// Relays between the browser on stdin/stdout and the running app. Holds nothing.
-#[cfg(unix)]
 pub fn host(paths: &AppPaths, origin: &str) {
-    use std::os::unix::net::UnixStream;
     let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
     while let Ok(request) = read_frame(&mut input, MAX_REQUEST) {
         let forward = || -> io::Result<Zeroizing<Vec<u8>>> {
@@ -313,15 +318,9 @@ pub fn host(paths: &AppPaths, origin: &str) {
     }
 }
 
-#[cfg(not(unix))]
-pub fn host(_: &AppPaths, _: &str) {}
-
 // ---------- the app's side of the socket ----------
 
-#[cfg(target_os = "linux")]
 mod server {
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, mpsc};
@@ -420,7 +419,8 @@ mod server {
         // Left over from a crash; only one copy of the app runs.
         let _ = std::fs::remove_file(path);
         let listener = UnixListener::bind(path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        #[cfg(unix)]
+        std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         let (app, stop) = (app.clone(), stop.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -469,7 +469,6 @@ mod server {
     }
 }
 
-#[cfg(target_os = "linux")]
 pub use server::{Server, start, stop, unlocked};
 
 // ---------- telling browsers where the host is ----------
@@ -483,16 +482,51 @@ struct Target {
     extension: PathBuf,
     /// Exists when the browser is installed.
     present: PathBuf,
-    /// Where its host manifests go.
+    /// Where its host manifest goes.
     manifests: PathBuf,
+    /// On Windows, the registry keys under which it looks for the manifest. Elsewhere none: it
+    /// reads the folder itself.
+    keys: &'static [&'static str],
     /// For a browser in a Flatpak sandbox: the one folder of ours that it can see. It holds the
     /// relay and the socket.
     sandbox: Option<PathBuf>,
 }
 
+/// The folders browsers are looked for in.
+pub struct Folders {
+    /// `~/.config`, `~/Library/Application Support` or `%APPDATA%`.
+    pub config: PathBuf,
+    /// `%LOCALAPPDATA%`, where Chromium-family browsers keep their profiles on Windows.
+    pub local: PathBuf,
+    pub home: PathBuf,
+    /// The app's own data folder: browsers outside a sandbox load the extension from there.
+    pub data: PathBuf,
+}
+
 const CHROME: &str = "chrome://extensions";
 const BRAVE: &str = "brave://extensions";
 const EDGE: &str = "edge://extensions";
+const FIREFOX: &str = "about:addons";
+
+const CHROME_KEY: &str = r"HKCU\Software\Google\Chrome\NativeMessagingHosts";
+const CHROMIUM_KEY: &str = r"HKCU\Software\Chromium\NativeMessagingHosts";
+/// Brave has been known to read Chrome's key instead of its own, so it gets both.
+const BRAVE_KEYS: &[&str] = &[r"HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts", CHROME_KEY];
+const EDGE_KEY: &str = r"HKCU\Software\Microsoft\Edge\NativeMessagingHosts";
+const MOZILLA_KEY: &str = r"HKCU\Software\Mozilla\NativeMessagingHosts";
+
+/// Name, extensions page, registry keys, and the browser's folder on Linux, macOS and Windows.
+type Chromium = (&'static str, &'static str, &'static [&'static str], &'static str, &'static str, &'static str);
+
+#[rustfmt::skip]
+const CHROMIUMS: [Chromium; 6] = [
+    ("Chromium", CHROME, &[CHROMIUM_KEY], "chromium", "Chromium", "Chromium"),
+    ("Chrome", CHROME, &[CHROME_KEY], "google-chrome", "Google/Chrome", "Google/Chrome"),
+    ("Brave", BRAVE, BRAVE_KEYS, "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser"),
+    ("Brave Beta", BRAVE, BRAVE_KEYS, "BraveSoftware/Brave-Browser-Beta", "BraveSoftware/Brave-Browser-Beta", "BraveSoftware/Brave-Browser-Beta"),
+    ("Brave Nightly", BRAVE, BRAVE_KEYS, "BraveSoftware/Brave-Browser-Nightly", "BraveSoftware/Brave-Browser-Nightly", "BraveSoftware/Brave-Browser-Nightly"),
+    ("Edge", EDGE, &[EDGE_KEY], "microsoft-edge", "Microsoft Edge", "Microsoft/Edge"),
+];
 
 /// Name, application ID, the browser's folder under `config` and its extensions page.
 const FLATPAKS: [(&str, &str, &str, &str); 4] = [
@@ -502,55 +536,73 @@ const FLATPAKS: [(&str, &str, &str, &str); 4] = [
     ("Edge (Flatpak)", "com.microsoft.Edge", "microsoft-edge", EDGE),
 ];
 
-/// `data` is the app's own data folder: browsers outside a sandbox load the extension from there.
-fn browsers(config: &Path, home: &Path, data: &Path) -> Vec<Target> {
-    let native = |name, folder: &str, page| Target {
+/// Every place a browser can be on `os`, installed or not.
+fn browsers(os: &str, folders: &Folders) -> Vec<Target> {
+    let Folders { config, local, home, data } = folders;
+    let native = |name, firefox, page, present: PathBuf, manifests, keys| Target {
         name,
-        firefox: false,
+        firefox,
         page,
         extension: data.join("extension"),
-        present: config.join(folder),
-        manifests: config.join(folder).join("NativeMessagingHosts"),
+        present,
+        manifests,
+        keys,
         sandbox: None,
     };
-    let flatpak = |(name, id, folder, page): (&'static str, &str, &str, &'static str)| {
-        let app = home.join(".var/app").join(id);
-        let config = app.join("config").join(folder);
+    // Windows finds manifests through the registry, so they can stay in our own folder.
+    let ours = |family: &str| data.join("hosts").join(family);
+    let mut all: Vec<Target> = CHROMIUMS
+        .into_iter()
+        .map(|(name, page, keys, linux, macos, windows)| {
+            if os == "windows" {
+                native(name, false, page, local.join(windows).join("User Data"), ours("chromium"), keys)
+            } else {
+                let folder = config.join(if os == "macos" { macos } else { linux });
+                native(name, false, page, folder.clone(), folder.join("NativeMessagingHosts"), &[])
+            }
+        })
+        .collect();
+    all.push(match os {
+        "windows" => native("Firefox", true, FIREFOX, config.join("Mozilla/Firefox"), ours("firefox"), &[MOZILLA_KEY]),
+        "macos" => native("Firefox", true, FIREFOX, config.join("Firefox"), config.join("Mozilla/NativeMessagingHosts"), &[]),
+        _ => {
+            // Newer versions keep profiles under `~/.config`, and Snap in its own folder, but all
+            // of them find hosts under `~/.mozilla`.
+            let present = [home.join(".mozilla"), config.join("mozilla/firefox"), home.join("snap/firefox")];
+            let present = present.iter().find(|p| p.is_dir()).unwrap_or(&present[0]).clone();
+            native("Firefox", true, FIREFOX, present, home.join(".mozilla/native-messaging-hosts"), &[])
+        }
+    });
+    if os != "linux" {
+        return all;
+    }
+    let sandboxed = |name, firefox, page, app: &str, present: &str, manifests: &str| {
+        let app = home.join(".var/app").join(app);
         let sandbox = app.join("data/simple-vault");
         Target {
             name,
-            firefox: false,
+            firefox,
             page,
             extension: sandbox.join("extension"),
-            present: config.clone(),
-            manifests: config.join("NativeMessagingHosts"),
+            present: app.join(present),
+            manifests: app.join(manifests),
+            keys: &[],
             sandbox: Some(sandbox),
         }
     };
-    let mut all = vec![
-        native("Chromium", "chromium", CHROME),
-        native("Chrome", "google-chrome", CHROME),
-        native("Brave", "BraveSoftware/Brave-Browser", BRAVE),
-        native("Brave Beta", "BraveSoftware/Brave-Browser-Beta", BRAVE),
-        native("Brave Nightly", "BraveSoftware/Brave-Browser-Nightly", BRAVE),
-        native("Edge", "microsoft-edge", EDGE),
-        Target {
-            name: "Firefox",
-            firefox: true,
-            page: "about:debugging#/runtime/this-firefox",
-            extension: data.join("extension"),
-            present: home.join(".mozilla"),
-            manifests: home.join(".mozilla/native-messaging-hosts"),
-            sandbox: None,
-        },
-    ];
-    all.extend(FLATPAKS.map(flatpak));
+    all.extend(FLATPAKS.map(|(name, id, folder, page)| {
+        let config = format!("config/{folder}");
+        sandboxed(name, false, page, id, &config, &format!("{config}/NativeMessagingHosts"))
+    }));
+    all.push(sandboxed("Firefox (Flatpak)", true, FIREFOX, "org.mozilla.firefox", "", ".mozilla/native-messaging-hosts"));
     all
 }
 
 /// The folders of sandboxed browsers that are installed.
 fn sandboxes(home: &Path) -> Vec<PathBuf> {
-    browsers(Path::new(""), home, Path::new("")).into_iter().filter(|b| b.present.is_dir()).filter_map(|b| b.sandbox).collect()
+    let folders = Folders { config: PathBuf::new(), local: PathBuf::new(), home: home.to_path_buf(), data: PathBuf::new() };
+    let all = browsers(std::env::consts::OS, &folders);
+    all.into_iter().filter(|b| b.sandbox.is_some() && b.present.is_dir()).filter_map(|b| b.sandbox).collect()
 }
 
 /// Puts the relay where a sandboxed browser can run it, and returns where. Replaced by renaming,
@@ -597,10 +649,34 @@ pub struct Setup {
     pub folder: PathBuf,
 }
 
+/// Points a registry key at a host manifest. Only Windows has browsers that need one.
+#[cfg(windows)]
+pub fn set_key(key: &str, manifest: &Path) -> io::Result<()> {
+    let manifest = manifest.to_str().ok_or_else(|| io::Error::other("the folder's path is not valid text"))?;
+    if !crate::integrate::reg(&["add", key, "/ve", "/d", manifest, "/f"])? {
+        return Err(io::Error::other("the registry could not be changed"));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn delete_key(key: &str) {
+    // It may well not be there.
+    let _ = crate::integrate::reg(&["delete", key, "/f"]);
+}
+
+#[cfg(not(windows))]
+pub fn set_key(_: &str, _: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn delete_key(_: &str) {}
+
 /// Writes the host manifest and the extension for every installed browser.
-pub fn register(config: &Path, home: &Path, data: &Path, program: &Path) -> io::Result<Vec<Setup>> {
+pub fn register(os: &str, folders: &Folders, program: &Path, set_key: &dyn Fn(&str, &Path) -> io::Result<()>) -> io::Result<Vec<Setup>> {
     let mut done = Vec::new();
-    for browser in browsers(config, home, data) {
+    for browser in browsers(os, folders) {
         if !browser.present.is_dir() {
             continue;
         }
@@ -616,15 +692,22 @@ pub fn register(config: &Path, home: &Path, data: &Path, program: &Path) -> io::
             manifest["allowed_origins"] = json!([CHROMIUM_ORIGIN]);
         }
         std::fs::create_dir_all(&browser.manifests)?;
-        std::fs::write(browser.manifests.join(format!("{HOST_NAME}.json")), serde_json::to_vec_pretty(&manifest)?)?;
+        let written = browser.manifests.join(format!("{HOST_NAME}.json"));
+        std::fs::write(&written, serde_json::to_vec_pretty(&manifest)?)?;
+        for key in browser.keys {
+            set_key(&format!(r"{key}\{HOST_NAME}"), &written)?;
+        }
         done.push(Setup { name: browser.name, firefox: browser.firefox, page: browser.page, folder: browser.extension });
     }
     Ok(done)
 }
 
-pub fn unregister(config: &Path, home: &Path, data: &Path) {
-    for browser in browsers(config, home, data) {
+pub fn unregister(os: &str, folders: &Folders, delete_key: &dyn Fn(&str)) {
+    for browser in browsers(os, folders) {
         let _ = std::fs::remove_file(browser.manifests.join(format!("{HOST_NAME}.json")));
+        for key in browser.keys {
+            delete_key(&format!(r"{key}\{HOST_NAME}"));
+        }
         let _ = std::fs::remove_dir_all(&browser.extension);
         if let Some(sandbox) = browser.sandbox {
             let _ = std::fs::remove_file(sandbox.join("relay"));
@@ -637,13 +720,15 @@ pub fn unregister(config: &Path, home: &Path, data: &Path) {
 /// What the settings page shows. The token fingerprint only names a pairing for removal.
 #[derive(Serialize)]
 pub struct Status {
+    /// `linux`, `macos` or `windows`, for the setup steps.
+    pub os: &'static str,
     pub available: bool,
     pub enabled: bool,
     pub browsers: Vec<Setup>,
     pub pairings: Vec<Pairing>,
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
@@ -739,25 +824,36 @@ mod tests {
         assert_eq!(read_frame(&mut &framed[..], MAX_REQUEST).unwrap().as_slice(), b"{}");
     }
 
+    fn folders(root: &Path) -> Folders {
+        Folders { config: root.join("config"), local: root.join("local"), home: root.join("home"), data: root.join("data") }
+    }
+
+    /// The registry is never touched here.
+    fn no_keys(_: &str, _: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
     #[test]
     fn manifests_go_only_where_a_browser_is() {
         let tmp = tempfile::tempdir().unwrap();
-        let (config, home) = (tmp.path().join("config"), tmp.path().join("home"));
+        let at = folders(tmp.path());
+        let (config, data) = (at.config.clone(), at.data.clone());
         std::fs::create_dir_all(config.join("chromium")).unwrap();
-        std::fs::create_dir_all(home.join(".mozilla")).unwrap();
-        let data = tmp.path().join("data");
-        let found = register(&config, &home, &data, Path::new("/opt/sv")).unwrap();
+        // A newer Firefox, which keeps its profiles there.
+        std::fs::create_dir_all(config.join("mozilla/firefox")).unwrap();
+        let found = register("linux", &at, Path::new("/opt/sv"), &no_keys).unwrap();
         assert_eq!(
             found.iter().map(|b| (b.name, b.page)).collect::<Vec<_>>(),
-            [("Chromium", "chrome://extensions"), ("Firefox", "about:debugging#/runtime/this-firefox")]
+            [("Chromium", "chrome://extensions"), ("Firefox", "about:addons")]
         );
+        assert!(at.home.join(".mozilla/native-messaging-hosts/dev.simplevault.browser.json").is_file());
         assert_eq!(found[0].folder, data.join("extension"));
         let manifest = std::fs::read(data.join("extension/manifest.json")).unwrap();
         assert_eq!(manifest, EXTENSION[0].1, "the extension is there to load");
         let written = config.join("chromium/NativeMessagingHosts/dev.simplevault.browser.json");
         assert!(std::fs::read_to_string(&written).unwrap().contains(CHROMIUM_ORIGIN));
         assert!(!config.join("google-chrome").exists());
-        unregister(&config, &home, &data);
+        unregister("linux", &at, &|_| {});
         assert!(!written.exists());
         assert!(!data.join("extension").exists());
         let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -768,15 +864,60 @@ mod tests {
     }
 
     #[test]
+    fn macos_browsers_read_their_folders_under_application_support() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = folders(tmp.path());
+        for folder in ["Google/Chrome", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Firefox"] {
+            std::fs::create_dir_all(at.config.join(folder)).unwrap();
+        }
+        let found = register("macos", &at, Path::new("/Applications/Simple Vault.app/Contents/MacOS/simple-vault"), &no_keys).unwrap();
+        assert_eq!(found.iter().map(|b| b.name).collect::<Vec<_>>(), ["Chrome", "Brave", "Edge", "Firefox"]);
+        for folder in ["Google/Chrome", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Mozilla"] {
+            assert!(at.config.join(folder).join("NativeMessagingHosts/dev.simplevault.browser.json").is_file(), "{folder}");
+        }
+    }
+
+    #[test]
+    fn windows_browsers_are_pointed_at_manifests_by_the_registry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = folders(tmp.path());
+        std::fs::create_dir_all(at.local.join("BraveSoftware/Brave-Browser/User Data")).unwrap();
+        std::fs::create_dir_all(at.config.join("Mozilla/Firefox")).unwrap();
+        let keys = std::cell::RefCell::new(Vec::new());
+        let set = |key: &str, manifest: &Path| {
+            keys.borrow_mut().push((key.to_string(), std::fs::read_to_string(manifest)?));
+            Ok(())
+        };
+        let found = register("windows", &at, Path::new(r"C:\Program Files\Simple Vault\simple-vault.exe"), &set).unwrap();
+        assert_eq!(found.iter().map(|b| b.name).collect::<Vec<_>>(), ["Brave", "Firefox"]);
+        let keys = keys.into_inner();
+        let names: Vec<_> = keys.iter().map(|(key, _)| key.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                r"HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\dev.simplevault.browser",
+                r"HKCU\Software\Google\Chrome\NativeMessagingHosts\dev.simplevault.browser",
+                r"HKCU\Software\Mozilla\NativeMessagingHosts\dev.simplevault.browser",
+            ]
+        );
+        assert!(keys[0].1.contains(CHROMIUM_ORIGIN) && keys[2].1.contains(FIREFOX_ID));
+        let removed = std::cell::RefCell::new(Vec::new());
+        unregister("windows", &at, &|key| removed.borrow_mut().push(key.to_string()));
+        assert!(names.iter().all(|key| removed.borrow().iter().any(|r| r == key)));
+        assert!(!at.data.join("hosts/firefox/dev.simplevault.browser.json").exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn a_browser_in_a_flatpak_gets_the_relay_and_its_own_socket_folder() {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
-        let (config, home) = (tmp.path().join("config"), tmp.path().join("home"));
+        let at = folders(tmp.path());
+        let (config, home, data) = (at.config.clone(), at.home.clone(), at.data.clone());
         let app = home.join(".var/app/com.brave.Browser");
         std::fs::create_dir_all(app.join("config/BraveSoftware/Brave-Browser")).unwrap();
         assert_eq!(sandboxes(&home), [app.join("data/simple-vault")]);
-        let data = tmp.path().join("data");
-        let found = register(&config, &home, &data, Path::new("/usr/bin/simple-vault")).unwrap();
+        let found = register("linux", &at, Path::new("/usr/bin/simple-vault"), &no_keys).unwrap();
         assert_eq!((found[0].name, found[0].page), ("Brave (Flatpak)", "brave://extensions"));
         assert_eq!(found[0].folder, app.join("data/simple-vault/extension"), "a folder the sandbox can read");
         assert!(found[0].folder.join("popup.js").is_file());
@@ -789,14 +930,14 @@ mod tests {
         assert_eq!(std::fs::read(&relay).unwrap(), RELAY);
         assert_eq!(std::fs::metadata(&relay).unwrap().permissions().mode() & 0o777, 0o700);
         assert!(!config.exists(), "nothing for browsers that are not there");
-        unregister(&config, &home, &data);
+        unregister("linux", &at, &|_| {});
         assert!(!relay.exists());
         assert!(!app.join("data/simple-vault").exists());
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_relay_speaks_the_apps_framing_over_the_socket_beside_it() {
-        use std::os::unix::net::UnixListener;
         use std::process::{Command, Stdio};
         let tmp = tempfile::tempdir().unwrap();
         let relay = install_relay(tmp.path()).unwrap();
@@ -813,6 +954,28 @@ mod tests {
         let mut output = child.stdout.take().unwrap();
         assert_eq!(read_frame(&mut output, MAX_ANSWER).unwrap().as_slice(), br#"{"ok":true}"#);
         assert_eq!(app.join().unwrap(), (CHROMIUM_ORIGIN.as_bytes().to_vec(), b"{}".to_vec()));
+        drop(output);
+        let _ = child.wait();
+        // Firefox names the manifest first and the extension second.
+        std::fs::remove_file(tmp.path().join("browser.sock")).unwrap();
+        let listener = UnixListener::bind(tmp.path().join("browser.sock")).unwrap();
+        let app = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let origin = read_frame(&mut stream, MAX_ORIGIN).unwrap();
+            read_frame(&mut stream, MAX_REQUEST).unwrap();
+            write_frame(&mut stream, b"{}").unwrap();
+            origin.to_vec()
+        });
+        let mut child = Command::new(tmp.path().join("relay"))
+            .args(["/x/dev.simplevault.browser.json", FIREFOX_ID])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        write_frame(&mut child.stdin.take().unwrap(), b"{}").unwrap();
+        let mut output = child.stdout.take().unwrap();
+        read_frame(&mut output, MAX_ANSWER).unwrap();
+        assert_eq!(app.join().unwrap(), FIREFOX_ID.as_bytes());
         // With no app listening it answers for it, as the browser would otherwise see nothing.
         drop(output);
         let _ = child.wait();

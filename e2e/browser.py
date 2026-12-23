@@ -135,6 +135,11 @@ class Browser:
             time.sleep(0.2)
         raise AssertionError(f"timed out in the browser: {script}\n{self.run(session, 'document.body.innerText')}")
 
+    def reload(self, session):
+        """Returns once the new page is there, so a click cannot land on the old one."""
+        self.run(session, "window.old = true; location.reload()")
+        self.wait(session, "!window.old && document.readyState === 'complete'")
+
     def click(self, session, label):
         self.wait(session, f"(() => {{ const b = [...document.querySelectorAll('button')].find(b => b.textContent === {json.dumps(label)}); b?.click(); return !!b }})()")
 

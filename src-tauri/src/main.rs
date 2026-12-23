@@ -190,7 +190,6 @@ fn main() {
             {
                 eprintln!("simple-vault: start at login: {e}");
             }
-            #[cfg(target_os = "linux")]
             handle.manage(browser::Server::default());
             if let Err(e) = commands::browser::apply(&handle) {
                 eprintln!("simple-vault: browser integration: {}", e.message);
@@ -349,9 +348,11 @@ fn main() {
         .build(tauri::generate_context!())
         .unwrap_or_else(|e| fatal("cannot start the user interface", e));
 
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            state::lock(app, None, "exit");
-        }
+    app.run(|app, event| match event {
+        RunEvent::Exit => state::lock(app, None, "exit"),
+        // macOS does not start a second copy: opening the app again, hidden since login, asks this one.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show(app),
+        _ => {}
     });
 }
