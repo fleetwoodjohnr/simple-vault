@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - Browser extension on Windows and macOS, as well as Linux: Chrome, Chromium, Brave, Edge and
   Firefox. Safari is not supported.
 - *Start in the background when you log in* is offered on Windows and macOS too.
 - Firefox keeps the extension: it is now signed by Mozilla, downloaded from the release, and
   updates itself. It needs Firefox 142 or later.
+- Settings → *Browser extension* → *Sign your own Firefox extension*: have Mozilla sign a copy
+  under your own account. The key is kept in your vault.
 - Linux: Firefox installed as a Flatpak or Snap, and newer Firefox profiles under `~/.config`, are
   found.
 

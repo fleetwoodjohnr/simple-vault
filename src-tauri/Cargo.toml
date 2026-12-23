@@ -23,6 +23,9 @@ simple-vault-platform.workspace = true
 simple-vault-remote.workspace = true
 sha2 = "0.11"
 hex = "0.4"
+hmac = "0.13"
+base64 = "0.22"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 simple-vault-shell.workspace = true
 serde.workspace = true
 serde_json.workspace = true

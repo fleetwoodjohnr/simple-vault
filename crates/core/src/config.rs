@@ -104,6 +104,8 @@ pub struct Pairing {
 pub struct Browser {
     pub enabled: bool,
     pub pairings: Vec<Pairing>,
+    /// The ID of a Firefox extension the person had signed for themselves, accepted beside ours.
+    pub firefox_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

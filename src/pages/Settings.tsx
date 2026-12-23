@@ -285,7 +285,10 @@ function BrowserCard() {
     await load()
   }
 
-  const steps = status.browsers.map((b) => <BrowserSteps key={b.name} browser={b} os={status.os} />)
+  const steps = [
+    ...status.browsers.map((b) => <BrowserSteps key={b.name} browser={b} os={status.os} />),
+    status.browsers.some((b) => b.firefox) && <FirefoxSigning key="signing" />,
+  ]
   return (
     <Card title="Browser extension">
       <Row
@@ -376,5 +379,90 @@ function BrowserSteps({ browser: b, os }: { browser: BrowserSetup; os: BrowserSt
         </code>
       </div>
     </div>
+  )
+}
+
+const MOZILLA_KEY_PAGE = 'https://addons.mozilla.org/developers/addon/api/key/'
+
+/** Signing your own copy of the Firefox extension, with a key from your own Mozilla account. */
+function FirefoxSigning() {
+  const vault = useApp((s) => s.vault)
+  const unlocked = useApp((s) => !!s.overview)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [replacing, setReplacing] = useState(false)
+  const [issuer, setIssuer] = useState('')
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [file, setFile] = useState('')
+  useEffect(() => {
+    setSaved(null)
+    if (vault && unlocked) void run(async () => setSaved(await api.firefoxKey(vault)))
+  }, [vault, unlocked])
+  const copy = (text: string) => run(async () => copied(await api.copyText(text)))
+  const entering = !saved || replacing
+
+  const sign = async () => {
+    if (!vault) return
+    setBusy(true)
+    setFile('')
+    await run(async () => {
+      setFile(await api.firefoxSign(vault, entering ? issuer : null, entering ? secret : null))
+      setReplacing(false)
+      setSecret('')
+    })
+    // The key is kept even when signing fails.
+    await run(async () => setSaved(await api.firefoxKey(vault)))
+    setBusy(false)
+  }
+
+  return (
+    <details className="py-2.5">
+      <summary className="cursor-pointer text-[13px] font-medium">Sign your own Firefox extension</summary>
+      <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-2">
+        You do not need this: the ready-made file above works. With it, Mozilla signs a copy under your own account. Your copy does not update itself, so sign it again after Simple Vault updates.
+      </p>
+      {!unlocked ? (
+        <p className="mt-1.5 text-[12.5px] text-text-2">Unlock a vault first: your key is kept in it.</p>
+      ) : (
+        <>
+          {entering ? (
+            <>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[12.5px] leading-relaxed text-text-2">
+                <li>
+                  Open <code className="select-text">{MOZILLA_KEY_PAGE}</code> in a browser and sign in, or create a free account.{' '}
+                  <Btn size="sm" variant="ghost" onClick={() => copy(MOZILLA_KEY_PAGE)}>
+                    Copy address
+                  </Btn>
+                </li>
+                <li>Accept the add-on agreement if it asks, then press <b>Generate new credentials</b>.</li>
+                <li>Paste the two values here. The secret is shown only once on Mozilla's page. Both are saved in this vault.</li>
+              </ol>
+              <div className="mt-2 flex flex-col gap-2">
+                <input className={inputCls} aria-label="JWT issuer" placeholder="JWT issuer (user:…)" autoComplete="off" spellCheck={false} value={issuer} onChange={(e) => setIssuer(e.target.value)} />
+                <input className={inputCls} type="password" aria-label="JWT secret" placeholder="JWT secret" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+              </div>
+            </>
+          ) : (
+            <p className="mt-1.5 text-[12.5px] text-text-2">
+              Using the key saved in this vault (<code className="select-text">{saved}</code>).{' '}
+              <Btn size="sm" variant="ghost" onClick={() => setReplacing(true)}>
+                Replace key
+              </Btn>
+            </p>
+          )}
+          <div className="mt-2 flex items-center gap-2">
+            <Btn size="sm" variant="primary" disabled={busy || (entering && !(issuer && secret))} onClick={() => void sign()}>
+              {busy ? 'Waiting for Mozilla…' : 'Sign'}
+            </Btn>
+            <span className="text-[11.5px] text-text-3">Sends the extension's code to Mozilla. Takes a few minutes.</span>
+          </div>
+          {file && (
+            <p role="status" className="mt-2 text-[12.5px] leading-relaxed text-text-2">
+              Signed: <code className="select-text">{file}</code>. In Firefox open <code className="select-text">about:addons</code>, press the gear button, choose <b>Install Add-on From File</b> and pick it.
+            </p>
+          )}
+        </>
+      )}
+    </details>
   )
 }

@@ -92,6 +92,8 @@
     "allow-browser-set",
     "allow-browser-pair-answer",
     "allow-browser-unpair",
+    "allow-firefox-key",
+    "allow-firefox-sign",
     "allow-sync-get",
     "allow-sync-set",
     "allow-sync-now",

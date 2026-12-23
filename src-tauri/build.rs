@@ -92,6 +92,8 @@ const COMMANDS: &[&str] = &[
     "browser_set",
     "browser_pair_answer",
     "browser_unpair",
+    "firefox_key",
+    "firefox_sign",
     "sync_get",
     "sync_set",
     "sync_now",

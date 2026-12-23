@@ -1,5 +1,6 @@
-//! The only outbound requests the app itself makes, all from the backend: update information
-//! and, only when the person asks, the breach check (later also sync). The window has no network access.
+//! Outbound requests, all from the backend: update information here and, only when the person
+//! asks, the breach check here, sync (`simple-vault-remote`) and signing an extension
+//! (`sign.rs`). The window has no network access.
 
 use std::time::Duration;
 
