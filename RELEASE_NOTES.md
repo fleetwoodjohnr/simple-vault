@@ -1,7 +1,7 @@
 Simple Vault 1.5: a password manager and encrypted file vault that
 works entirely on your computer. No account, no cloud service, no telemetry.
 
-**Which file?** Take the one that starts `Simple-Vault_1.5.0_` for your system: `.AppImage`,
+**Which file?** Take the one that starts `Simple-Vault_1.5.1_` for your system: `.AppImage`,
 `.deb` or `.rpm` on Linux, `-setup.exe` or `.msi` on Windows, `.dmg` on macOS. Files starting
 `Simple-Vault-Reader_` are the separate, smaller viewer for opening packages, and they are listed
 first because of the alphabet.
@@ -16,6 +16,12 @@ vault.
   opens, and backups that are verified before a restore.
 - On Linux, a vault's files as a drive, read-only or allowing saves.
 - Signed updates.
+
+**New in 1.5.1:**
+
+- Linux: the Open, Save and folder dialogs are now your desktop's own, so they follow the file
+  manager you chose, such as Simple Files 0.2. They need `xdg-desktop-portal`, which nearly every
+  desktop has; without it, `zenity` is used if installed.
 
 **New in 1.5:**
 
@@ -32,7 +38,7 @@ vault.
 after updating.
 
 **Coming from 1.2.0 or earlier?** Install this version by hand once
-(`sudo dnf install ./Simple-Vault_1.5.0_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
+(`sudo dnf install ./Simple-Vault_1.5.1_linux-x86_64.rpm`, or `sudo apt install ./….deb`): older
 copies can't install packages themselves.
 
 **Experimental:** sync to WebDAV or S3 (not tried with any hosted service), the browser

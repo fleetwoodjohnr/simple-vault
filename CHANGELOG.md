@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- Linux: the Open, Save and folder dialogs are now your desktop's own, so they follow the file
+  manager you chose, such as Simple Files 0.2. They need `xdg-desktop-portal`, which nearly every
+  desktop has; without it, `zenity` is used if installed.
+
 ## 1.5.0
 
 - Browser extension on Windows and macOS, as well as Linux: Chrome, Chromium, Brave, Edge and
