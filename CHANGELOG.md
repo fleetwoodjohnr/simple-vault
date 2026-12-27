@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.5.2
+
+Security fixes, found in a review of the source. None is known to have been used.
+
+- Linux, browsers installed as a Flatpak: such a browser, if taken over, could plant links in its own
+  folder that made Simple Vault write or delete files outside its sandbox, and so get a program of
+  its own started by another browser. Links that lead out of the folder are now refused.
+- Browser extension: nothing is offered or filled on a page that its own site has sandboxed because
+  it does not trust the content (`Content-Security-Policy: sandbox`). Reload the extension after
+  updating.
+- *Ask for the password before showing or copying secrets* could be got around through one-time codes
+  on the screen, by copying or moving records to another vault, and by changing a hidden field to a
+  visible type. It now covers these, and files too: previews, exports, attachments, packages and
+  copies to another vault.
+- Wrong passwords in *confirm your password* prompts are slowed down like those on the lock screen.
+- Locking always closes an open package, also at sleep or screen lock when no vault was open.
+- Importing a damaged or hostile KeePass file can no longer stop the app, or make it use any amount of
+  memory, before the password is checked.
+- `simple-vault-cli unlock`: control characters in names are not sent to the terminal.
+
 ## 1.5.1
 
 - Linux: the Open, Save and folder dialogs are now your desktop's own, so they follow the file
