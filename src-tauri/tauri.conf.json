@@ -3,7 +3,7 @@
   "productName": "Simple Vault",
   "mainBinaryName": "simple-vault",
   "identifier": "dev.simplevault.desktop",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1460",

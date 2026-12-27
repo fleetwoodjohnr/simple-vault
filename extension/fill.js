@@ -3,8 +3,9 @@
 
 /** Runs in the page's top frame. Frames inside the page are never touched. */
 function inPage(action, origin, first, second) {
-  // The tab may have moved since the popup looked at it.
-  if (location.origin !== origin) return { moved: true }
+  // The tab may have moved since the popup looked at it. A page its site has sandboxed, because it
+  // does not trust what is in it, keeps the site's address but has no origin: `self.origin` is "null".
+  if (location.origin !== origin || self.origin !== origin) return { moved: true }
   const usable = (e) => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
   const inputs = [...document.querySelectorAll('input')].filter(usable)
   const passwords = inputs.filter((i) => i.type === 'password')

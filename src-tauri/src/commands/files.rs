@@ -11,7 +11,8 @@ use simple_vault_shell::{CmdError, CmdResult, blocking};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager, State};
 
-use super::vaults::Strength;
+use super::items::gate;
+use super::vaults::{Reauth, Strength};
 use crate::state::AppState;
 
 const PREVIEW_LIMIT: u64 = 100 << 20;
@@ -96,10 +97,11 @@ pub async fn files_remove_originals(app: AppHandle, id: String, token: u32, op: 
 }
 
 #[tauri::command]
-pub async fn files_export(app: AppHandle, id: String, ids: Vec<Uuid>, dest: u32, op: u32) -> CmdResult<u64> {
+pub async fn files_export(app: AppHandle, id: String, ids: Vec<Uuid>, dest: u32, op: u32, auth: Option<Reauth>) -> CmdResult<u64> {
     blocking(move || {
         let dest = app.state::<Picks>().path(dest)?;
         app.state::<AppState>().with(&id, |v| {
+            gate(&app, v, auth.as_ref())?;
             let total = files::subtree(v, &ids).iter().filter_map(|n| files::get(v, n).ok()?.current().map(|x| x.size)).sum();
             let mut operation = Operation::start(&app, op, total);
             Ok(files::export(v, &ids, &dest, &mut operation.callback())?)
@@ -109,8 +111,14 @@ pub async fn files_export(app: AppHandle, id: String, ids: Vec<Uuid>, dest: u32,
 }
 
 #[tauri::command]
-pub async fn file_preview(app: AppHandle, id: String, node: Uuid) -> CmdResult<Response> {
-    blocking(move || app.state::<AppState>().with(&id, |v| Ok(Response::new(files::read_into_memory(v, &node, PREVIEW_LIMIT)?)))).await
+pub async fn file_preview(app: AppHandle, id: String, node: Uuid, auth: Option<Reauth>) -> CmdResult<Response> {
+    blocking(move || {
+        app.state::<AppState>().with(&id, |v| {
+            gate(&app, v, auth.as_ref())?;
+            Ok(Response::new(files::read_into_memory(v, &node, PREVIEW_LIMIT)?))
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -158,7 +166,7 @@ pub struct Packed {
 
 /// Creates a package and verifies it by reading it back.
 #[tauri::command]
-pub async fn package_create(app: AppHandle, package: NewPackage, op: u32) -> CmdResult<Packed> {
+pub async fn package_create(app: AppHandle, package: NewPackage, op: u32, auth: Option<Reauth>) -> CmdResult<Packed> {
     blocking(move || {
         let picks = app.state::<Picks>();
         let (cipher, kdf) = package.strength.get()?;
@@ -190,6 +198,8 @@ pub async fn package_create(app: AppHandle, package: NewPackage, op: u32) -> Cmd
                 Ok(finish(sources.iter().filter(|s| s.open.is_some()).count(), skipped))
             }
             (None, Some(id)) => app.state::<AppState>().with(id, |v| {
+                // The package opens with a password of its own.
+                gate(&app, v, auth.as_ref())?;
                 let sources = package::sources_from_vault(v, &package.nodes)?;
                 let total: u64 =
                     files::subtree(v, &package.nodes).iter().filter_map(|n| files::get(v, n).ok()?.current().map(|x| x.size)).sum();

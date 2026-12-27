@@ -95,17 +95,17 @@ export const api = {
   itemDuplicate: (id: string, item: string) => call<string>('item_duplicate', { id, item }),
   itemTrash: (id: string, ids: string[], trashed: boolean) => call<void>('item_trash', { id, ids, trashed }),
   itemPurge: (id: string, ids: string[]) => call<void>('item_purge', { id, ids }),
-  transfer: (from: string, to: string, itemIds: string[], nodeIds: string[], remove: boolean, op: number) =>
-    call<void>('transfer', { from, to, itemIds, nodeIds, remove, op }),
+  transfer: (from: string, to: string, itemIds: string[], nodeIds: string[], remove: boolean, op: number, auth: T.Auth | null) =>
+    call<void>('transfer', { from, to, itemIds, nodeIds, remove, op, auth }),
   search: (query: string) => call<T.Hit[]>('search', { query }),
-  itemOtp: (id: string, item: string, field: number) => call<T.Code>('item_otp', { id, item, field }),
+  itemOtp: (id: string, item: string, field: number, auth: T.Auth | null) => call<T.Code>('item_otp', { id, item, field, auth }),
   itemOtpNext: (id: string, item: string, field: number) => call<void>('item_otp_next', { id, item, field }),
   qrRead: (token: number) => call<string>('qr_read', { token }),
   passwordGenerate: (recipe: T.Recipe, count?: number) => call<T.Generated[]>('password_generate', { recipe, count }),
   passwordStrength: (password: string) => call<T.PasswordStrength>('password_strength', { password }),
   itemAttach: (id: string, item: string, token: number, op: number) => call<void>('item_attach', { id, item, token, op }),
-  attachmentExport: (id: string, item: string, attachment: string, dest: number) =>
-    call<void>('attachment_export', { id, item, attachment, dest }),
+  attachmentExport: (id: string, item: string, attachment: string, dest: number, auth: T.Auth | null) =>
+    call<void>('attachment_export', { id, item, attachment, dest, auth }),
   itemDetach: (id: string, item: string, attachment: string) => call<void>('item_detach', { id, item, attachment }),
   openWebsite: (id: string, item: string) => call<void>('open_website', { id, item }),
   templatesList: (id: string) => call<T.Template[]>('templates_list', { id }),
@@ -124,8 +124,9 @@ export const api = {
   nodePurge: (id: string, ids: string[]) => call<void>('node_purge', { id, ids }),
   filesImport: (id: string, token: number, parent: string | null, onConflict: 'keep-both' | 'new-version' | 'skip', op: number) =>
     call<T.ImportReport>('files_import', { id, token, parent, onConflict, op }),
-  filesExport: (id: string, ids: string[], dest: number, op: number) => call<number>('files_export', { id, ids, dest, op }),
-  filePreview: (id: string, node: string) => call<ArrayBuffer>('file_preview', { id, node }),
+  filesExport: (id: string, ids: string[], dest: number, op: number, auth: T.Auth | null) =>
+    call<number>('files_export', { id, ids, dest, op, auth }),
+  filePreview: (id: string, node: string, auth: T.Auth | null) => call<ArrayBuffer>('file_preview', { id, node, auth }),
   fileVersions: (id: string, node: string) => call<T.VersionInfo[]>('file_versions', { id, node }),
   versionRestore: (id: string, node: string, index: number) => call<void>('version_restore', { id, node, index }),
   versionDelete: (id: string, node: string, index: number) => call<void>('version_delete', { id, node, index }),
@@ -152,8 +153,9 @@ export const api = {
       single_file: boolean
       volume_mb: number | null
     },
-    op: number
-  ) => call<{ path: string; files: number; skipped: string[] }>('package_create', { package: pkg, op }),
+    op: number,
+    auth: T.Auth | null
+  ) => call<{ path: string; files: number; skipped: string[] }>('package_create', { package: pkg, op, auth }),
 
   backupNow: (id: string, dest: number, incremental: boolean, op: number) => call<string>('backup_now', { id, dest, incremental, op }),
   backupPlanSet: (id: string, folder: number | null, everyHours: number, keep: number) =>

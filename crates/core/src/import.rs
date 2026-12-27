@@ -517,6 +517,78 @@ pub(crate) fn date(seconds: i64) -> String {
 
 // ---------- KeePass ----------
 
+/// The most a KeePass file may ask for. Far above what KeePass and KeePassXC choose, and still
+/// something a computer can do.
+const KDBX_MEMORY: u64 = 4 << 30;
+/// Memory times passes, in bytes.
+const KDBX_WORK: u64 = 256 << 30;
+const KDBX_PASSES: u64 = 100_000;
+const KDBX_LANES: u64 = 64;
+const KDBX_ROUNDS: u64 = 4_000_000_000;
+
+/// The next `n` bytes as a little-endian number, and what follows them.
+fn number(bytes: &[u8], n: usize) -> Option<(u64, &[u8])> {
+    let (head, rest) = bytes.split_at_checked(n)?;
+    Some((head.iter().rev().fold(0, |value, &b| value << 8 | u64::from(b)), rest))
+}
+
+/// A length of `n` bytes and the block it announces, then what follows.
+fn block(bytes: &[u8], n: usize) -> Option<(&[u8], &[u8])> {
+    let (len, rest) = number(bytes, n)?;
+    rest.split_at_checked(usize::try_from(len).ok()?)
+}
+
+/// Checks the header of a KeePass file, `None` if it must not be opened. The `keepass` crate trusts
+/// it, although at that point nothing has been authenticated: it stops the program when a field is
+/// too short for its number, and derives the key with whatever memory and time the file names.
+// ponytail: this covers what is read before the password is checked. A file whose password the
+// sender knows can still unpack to more than memory holds; that needs a limit in the crate.
+pub(crate) fn check_kdbx(bytes: &[u8]) -> Option<()> {
+    let (major, mut rest) = number(bytes.get(10..)?, 2)?;
+    if !matches!(major, 3 | 4) {
+        return Some(()); // Not read any further by the crate either.
+    }
+    loop {
+        let (id, after) = number(rest, 1)?;
+        let (value, after) = block(after, if major == 4 { 4 } else { 2 })?;
+        rest = after;
+        match (id, major) {
+            (0, _) => return Some(()),
+            (3, _) | (10, 3) => drop(number(value, 4)?),
+            (6, 3) => number(value, 8).filter(|(rounds, _)| *rounds <= KDBX_ROUNDS).map(drop)?,
+            (11 | 12, 4) => check_dictionary(value)?,
+            _ => {}
+        }
+    }
+}
+
+/// The same for KDBX 4's list of named values, which holds the key derivation settings.
+fn check_dictionary(bytes: &[u8]) -> Option<()> {
+    let mut rest = bytes.get(2..)?;
+    let (mut memory, mut passes) = (0, 0);
+    // As the crate reads it: fewer bytes cannot be another entry.
+    while rest.len() > 9 {
+        let (kind, after) = number(rest, 1)?;
+        let (key, after) = block(after, 4)?;
+        let (value, after) = block(after, 4)?;
+        rest = after;
+        let size = match kind {
+            0x04 | 0x0c => 4,
+            0x05 | 0x0d => 8,
+            _ => continue,
+        };
+        let (n, _) = number(value, size)?;
+        match key {
+            b"M" => memory = n,
+            b"I" => passes = n,
+            b"P" if n > KDBX_LANES => return None,
+            b"R" if n > KDBX_ROUNDS => return None,
+            _ => {}
+        }
+    }
+    (memory <= KDBX_MEMORY && passes <= KDBX_PASSES && memory.saturating_mul(passes) <= KDBX_WORK).then_some(())
+}
+
 fn kdbx(bytes: &[u8], options: &Options) -> Result<Parsed> {
     let mut key = keepass::DatabaseKey::new();
     if let Some(password) = options.password.filter(|p| !p.is_empty()) {
@@ -528,6 +600,9 @@ fn kdbx(bytes: &[u8], options: &Options) -> Result<Parsed> {
     if options.password.is_none_or(str::is_empty) && options.keyfile.is_none() {
         return Err(Error::invalid("enter the password of the KeePass database"));
     }
+    check_kdbx(bytes).ok_or_else(|| {
+        Error::invalid("the KeePass database could not be opened: it is damaged, or asks for more memory or time than Simple Vault allows")
+    })?;
     let db = keepass::Database::open(&mut Cursor::new(bytes), key).map_err(|e| match e {
         keepass::db::DatabaseOpenError::Key(_) => Error::Crypto(simple_vault_crypto::Error::Auth),
         _ => Error::invalid("the KeePass database could not be opened (wrong password, or an unsupported or damaged file)"),

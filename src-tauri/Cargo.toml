@@ -21,6 +21,7 @@ tray = ["tauri/tray-icon"]
 simple-vault-core.workspace = true
 simple-vault-platform.workspace = true
 simple-vault-remote.workspace = true
+cap-std = "4"
 sha2 = "0.11"
 hex = "0.4"
 hmac = "0.13"

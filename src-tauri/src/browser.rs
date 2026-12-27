@@ -5,6 +5,8 @@
 //!
 //! Off until turned on in Settings.
 
+use cap_std::ambient_authority;
+use cap_std::fs::{Dir, OpenOptions};
 use std::io::{self, Read, Write};
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -447,10 +449,14 @@ mod server {
         }
         let Some(running) = running.as_mut() else { return Ok(()) };
         for sandbox in sandboxes(home) {
-            let path = sandbox.join("browser.sock");
+            let ours = sandbox.join(OURS);
+            let path = ours.join("browser.sock");
             // A failure here (a home folder so long that the path cannot be a socket's, say)
             // costs only that browser; the others still work.
-            if !running.sockets.contains(&path) && listen(app, &path, true, &running.stop).is_ok() {
+            // ponytail: `listen` goes by path, so a browser that swaps the folder at the right moment can
+            // get another one made owner-only, or a `browser.sock` in it replaced; no more than that.
+            if !running.sockets.contains(&path) && folder(Some(&sandbox), &ours).is_ok() && listen(app, &path, true, &running.stop).is_ok()
+            {
                 running.sockets.push(path);
             }
         }
@@ -488,10 +494,13 @@ struct Target {
     /// On Windows, the registry keys under which it looks for the manifest. Elsewhere none: it
     /// reads the folder itself.
     keys: &'static [&'static str],
-    /// For a browser in a Flatpak sandbox: the one folder of ours that it can see. It holds the
-    /// relay and the socket.
+    /// For a browser in a Flatpak sandbox: its own folder, which it can change as it likes.
     sandbox: Option<PathBuf>,
 }
+
+/// In a sandboxed browser's folder, the one that is ours. It holds the relay, the socket and the
+/// extension.
+const OURS: &str = "data/simple-vault";
 
 /// The folders browsers are looked for in.
 pub struct Folders {
@@ -579,16 +588,15 @@ fn browsers(os: &str, folders: &Folders) -> Vec<Target> {
     }
     let sandboxed = |name, firefox, page, app: &str, present: &str, manifests: &str| {
         let app = home.join(".var/app").join(app);
-        let sandbox = app.join("data/simple-vault");
         Target {
             name,
             firefox,
             page,
-            extension: sandbox.join("extension"),
+            extension: app.join(OURS).join("extension"),
             present: app.join(present),
             manifests: app.join(manifests),
             keys: &[],
-            sandbox: Some(sandbox),
+            sandbox: Some(app),
         }
     };
     all.extend(FLATPAKS.map(|(name, id, folder, page)| {
@@ -606,21 +614,52 @@ fn sandboxes(home: &Path) -> Vec<PathBuf> {
     all.into_iter().filter(|b| b.sandbox.is_some() && b.present.is_dir()).filter_map(|b| b.sandbox).collect()
 }
 
-/// Puts the relay where a sandboxed browser can run it, and returns where. Replaced by renaming,
-/// because a browser may be running the old one.
+/// Opens the folder `path`, made if need be. A sandboxed browser can put links anywhere in its own
+/// folder (`sandbox`), and one that leads out of it is refused: writing through it would let the
+/// browser change files the sandbox keeps from it, such as another browser's host manifest.
+fn folder(sandbox: Option<&Path>, path: &Path) -> io::Result<Dir> {
+    let Some(sandbox) = sandbox else {
+        std::fs::create_dir_all(path)?;
+        return Dir::open_ambient_dir(path, ambient_authority());
+    };
+    let inside = path.strip_prefix(sandbox).map_err(io::Error::other)?;
+    let sandbox = Dir::open_ambient_dir(sandbox, ambient_authority())?;
+    sandbox.create_dir_all(inside)?;
+    sandbox.open_dir(inside)
+}
+
+/// Puts a file in `dir`. One that is already current is left alone, because a browser may have it
+/// loaded; another is replaced by renaming, because a browser may be running it. Never writes to
+/// what is there: that may be a link.
+fn put(dir: &Dir, name: &str, bytes: &[u8], program: bool) -> io::Result<()> {
+    // The size first: in a sandboxed browser's folder it can be anything.
+    let like = dir.symlink_metadata(name).is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64);
+    if like && dir.read(name)? == bytes {
+        return Ok(());
+    }
+    let temporary = format!("{name}.new");
+    let _ = dir.remove_file(&temporary);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if program {
+        cap_std::fs::OpenOptionsExt::mode(&mut options, 0o700);
+    }
+    #[cfg(not(unix))]
+    let _ = program;
+    dir.open_with(&temporary, &options)?.write_all(bytes)?;
+    dir.rename(&temporary, dir, name)
+}
+
+/// Puts the relay where a sandboxed browser can run it, and returns where.
 #[cfg(unix)]
 fn install_relay(sandbox: &Path) -> io::Result<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let relay = sandbox.join("relay");
-    if std::fs::read(&relay).is_ok_and(|current| current == RELAY) {
-        return Ok(relay);
-    }
-    simple_vault_core::paths::private_dir(sandbox)?;
-    let temporary = sandbox.join("relay.new");
-    std::fs::write(&temporary, RELAY)?;
-    std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o700))?;
-    std::fs::rename(&temporary, &relay)?;
-    Ok(relay)
+    use cap_std::fs::PermissionsExt;
+    let ours = sandbox.join(OURS);
+    let dir = folder(Some(sandbox), &ours)?;
+    dir.set_permissions(".", cap_std::fs::Permissions::from_mode(0o700))?;
+    put(&dir, "relay", RELAY, true)?;
+    Ok(ours.join("relay"))
 }
 
 #[cfg(not(unix))]
@@ -628,17 +667,27 @@ fn install_relay(_: &Path) -> io::Result<PathBuf> {
     Err(io::Error::other("not available here"))
 }
 
-/// Writes the extension's files, leaving those that are already current alone: a browser may
-/// have it loaded.
-fn install_extension(dir: &Path) -> io::Result<()> {
-    simple_vault_core::paths::private_dir(dir)?;
-    for (name, bytes) in EXTENSION {
-        let path = dir.join(name);
-        if !std::fs::read(&path).is_ok_and(|current| current == bytes) {
-            std::fs::write(path, bytes)?;
+/// Writes the extension, the relay if one is needed, and the host manifest for one browser.
+fn install(browser: &Target, program: &Path, own: Option<&str>) -> io::Result<()> {
+    let sandbox = browser.sandbox.as_deref();
+    let path = match sandbox {
+        Some(sandbox) => install_relay(sandbox)?,
+        None => {
+            simple_vault_core::paths::private_dir(&browser.extension)?;
+            program.to_path_buf()
         }
+    };
+    let extension = folder(sandbox, &browser.extension)?;
+    for (name, bytes) in EXTENSION {
+        put(&extension, name, bytes, false)?;
     }
-    Ok(())
+    let mut manifest = json!({ "name": HOST_NAME, "description": "Simple Vault", "path": path, "type": "stdio" });
+    if browser.firefox {
+        manifest["allowed_extensions"] = json!(std::iter::once(FIREFOX_ID).chain(own).collect::<Vec<_>>());
+    } else {
+        manifest["allowed_origins"] = json!([CHROMIUM_ORIGIN]);
+    }
+    put(&folder(sandbox, &browser.manifests)?, &format!("{HOST_NAME}.json"), &serde_json::to_vec_pretty(&manifest)?, false)
 }
 
 /// How to add the extension to one browser that was found.
@@ -688,20 +737,13 @@ pub fn register(
         if !browser.present.is_dir() {
             continue;
         }
-        install_extension(&browser.extension)?;
-        let path = match &browser.sandbox {
-            Some(sandbox) => install_relay(sandbox)?,
-            None => program.to_path_buf(),
-        };
-        let mut manifest = json!({ "name": HOST_NAME, "description": "Simple Vault", "path": path, "type": "stdio" });
-        if browser.firefox {
-            manifest["allowed_extensions"] = json!(std::iter::once(FIREFOX_ID).chain(own).collect::<Vec<_>>());
-        } else {
-            manifest["allowed_origins"] = json!([CHROMIUM_ORIGIN]);
+        match install(&browser, program, own) {
+            Ok(()) => {}
+            // Whatever a sandboxed browser has done to its folder costs only that browser.
+            Err(_) if browser.sandbox.is_some() => continue,
+            Err(e) => return Err(e),
         }
-        std::fs::create_dir_all(&browser.manifests)?;
         let written = browser.manifests.join(format!("{HOST_NAME}.json"));
-        std::fs::write(&written, serde_json::to_vec_pretty(&manifest)?)?;
         for key in browser.keys {
             set_key(&format!(r"{key}\{HOST_NAME}"), &written)?;
         }
@@ -712,16 +754,24 @@ pub fn register(
 
 pub fn unregister(os: &str, folders: &Folders, delete_key: &dyn Fn(&str)) {
     for browser in browsers(os, folders) {
-        let _ = std::fs::remove_file(browser.manifests.join(format!("{HOST_NAME}.json")));
         for key in browser.keys {
             delete_key(&format!(r"{key}\{HOST_NAME}"));
         }
-        let _ = std::fs::remove_dir_all(&browser.extension);
-        if let Some(sandbox) = browser.sandbox {
-            let _ = std::fs::remove_file(sandbox.join("relay"));
-            // Only if nothing else is in it.
-            let _ = std::fs::remove_dir(sandbox);
-        }
+        let manifest = browser.manifests.join(format!("{HOST_NAME}.json"));
+        let Some(sandbox) = &browser.sandbox else {
+            let _ = std::fs::remove_file(manifest);
+            let _ = std::fs::remove_dir_all(&browser.extension);
+            continue;
+        };
+        // As in `folder`: nothing outside the sandbox is removed through a link.
+        let Ok(dir) = Dir::open_ambient_dir(sandbox, ambient_authority()) else { continue };
+        let inside = |path: &Path| path.strip_prefix(sandbox).map(Path::to_path_buf).unwrap_or_default();
+        let _ = dir.remove_file(inside(&manifest));
+        let _ = dir.remove_dir_all(inside(&browser.extension));
+        let ours = Path::new(OURS);
+        let _ = dir.remove_file(ours.join("relay"));
+        // Only if nothing else is in it.
+        let _ = dir.remove_dir(ours);
     }
 }
 
@@ -936,7 +986,7 @@ mod tests {
         let (config, home, data) = (at.config.clone(), at.home.clone(), at.data.clone());
         let app = home.join(".var/app/com.brave.Browser");
         std::fs::create_dir_all(app.join("config/BraveSoftware/Brave-Browser")).unwrap();
-        assert_eq!(sandboxes(&home), [app.join("data/simple-vault")]);
+        assert_eq!(sandboxes(&home), [app.as_path()]);
         let found = register("linux", &at, Path::new("/usr/bin/simple-vault"), None, &no_keys).unwrap();
         assert_eq!((found[0].name, found[0].page), ("Brave (Flatpak)", "brave://extensions"));
         assert_eq!(found[0].folder, app.join("data/simple-vault/extension"), "a folder the sandbox can read");
@@ -957,11 +1007,56 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn a_sandboxed_browser_cannot_send_our_files_elsewhere() {
+        use std::os::unix::fs::symlink;
+        let name = "dev.simplevault.browser.json";
+        // What the browser puts a link in place of, and where the link leads.
+        for (planted, target) in [
+            (".mozilla/native-messaging-hosts", "home/.mozilla/native-messaging-hosts"),
+            (".mozilla/native-messaging-hosts/dev.simplevault.browser.json", "home/precious"),
+            ("data", "home/Documents"),
+            ("data/simple-vault", "home/Documents/simple-vault"),
+            ("data/simple-vault/extension", "home/Documents/simple-vault/extension"),
+            ("data/simple-vault/extension/popup.js", "home/precious"),
+            ("data/simple-vault/relay.new", "home/precious"),
+            ("data/simple-vault/relay", "home/precious"),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let at = folders(tmp.path());
+            std::fs::create_dir_all(at.home.join(".mozilla")).unwrap();
+            let kept = at.home.join("Documents/simple-vault/extension/mine");
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            std::fs::write(&kept, "mine").unwrap();
+            std::fs::write(at.home.join("precious"), "mine").unwrap();
+            let native = at.home.join(".mozilla/native-messaging-hosts").join(name);
+            std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+
+            let link = at.home.join(".var/app/org.mozilla.firefox").join(planted);
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(tmp.path().join(target), &link).unwrap();
+
+            let found = register("linux", &at, Path::new("/usr/bin/simple-vault"), None, &no_keys).unwrap();
+            assert_eq!(found[0].name, "Firefox", "{planted}: the other browsers still work");
+            // A link in place of a file is replaced; one in place of a folder costs that browser its place.
+            assert_eq!(found.len(), if target == "home/precious" { 2 } else { 1 }, "{planted}");
+            let manifest = std::fs::read_to_string(&native).unwrap();
+            assert!(manifest.contains("/usr/bin/simple-vault") && !manifest.contains("relay"), "{planted}: {manifest}");
+            unregister("linux", &at, &|_| {});
+            assert_eq!(std::fs::read_to_string(&kept).unwrap(), "mine", "{planted}");
+            assert_eq!(std::fs::read_dir(kept.parent().unwrap()).unwrap().count(), 1, "{planted}");
+            assert_eq!(std::fs::read_dir(at.home.join("Documents/simple-vault")).unwrap().count(), 1, "{planted}");
+            assert_eq!(std::fs::read_to_string(at.home.join("precious")).unwrap(), "mine", "{planted}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn the_relay_speaks_the_apps_framing_over_the_socket_beside_it() {
         use std::process::{Command, Stdio};
         let tmp = tempfile::tempdir().unwrap();
         let relay = install_relay(tmp.path()).unwrap();
-        let listener = UnixListener::bind(tmp.path().join("browser.sock")).unwrap();
+        let socket = tmp.path().join(OURS).join("browser.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
         let app = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let origin = read_frame(&mut stream, MAX_ORIGIN).unwrap();
@@ -969,7 +1064,7 @@ mod tests {
             write_frame(&mut stream, br#"{"ok":true}"#).unwrap();
             (origin.to_vec(), request.to_vec())
         });
-        let mut child = Command::new(relay).arg(CHROMIUM_ORIGIN).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = Command::new(&relay).arg(CHROMIUM_ORIGIN).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         write_frame(&mut child.stdin.take().unwrap(), b"{}").unwrap();
         let mut output = child.stdout.take().unwrap();
         assert_eq!(read_frame(&mut output, MAX_ANSWER).unwrap().as_slice(), br#"{"ok":true}"#);
@@ -977,8 +1072,8 @@ mod tests {
         drop(output);
         let _ = child.wait();
         // Firefox names the manifest first and the extension second.
-        std::fs::remove_file(tmp.path().join("browser.sock")).unwrap();
-        let listener = UnixListener::bind(tmp.path().join("browser.sock")).unwrap();
+        std::fs::remove_file(&socket).unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
         let app = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let origin = read_frame(&mut stream, MAX_ORIGIN).unwrap();
@@ -986,7 +1081,7 @@ mod tests {
             write_frame(&mut stream, b"{}").unwrap();
             origin.to_vec()
         });
-        let mut child = Command::new(tmp.path().join("relay"))
+        let mut child = Command::new(&relay)
             .args(["/x/dev.simplevault.browser.json", FIREFOX_ID])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -999,8 +1094,8 @@ mod tests {
         // With no app listening it answers for it, as the browser would otherwise see nothing.
         drop(output);
         let _ = child.wait();
-        std::fs::remove_file(tmp.path().join("browser.sock")).unwrap();
-        let mut child = Command::new(tmp.path().join("relay")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        std::fs::remove_file(&socket).unwrap();
+        let mut child = Command::new(&relay).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         write_frame(&mut child.stdin.take().unwrap(), b"{}").unwrap();
         let answer = read_frame(&mut child.stdout.take().unwrap(), MAX_ANSWER).unwrap();
         assert!(String::from_utf8_lossy(&answer).contains("not-running"));

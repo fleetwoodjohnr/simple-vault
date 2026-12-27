@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use simple_vault_core::config::{BackupPlan, Prefs};
+use simple_vault_core::config::{BackupPlan, Config, Prefs};
 use simple_vault_core::crypto::{Cipher, Factors, Kdf, Key, Profile, SlotKind, new_keyfile, parse_recovery_code};
 use simple_vault_core::model::{Event, ItemKind, Settings};
 use simple_vault_core::package;
@@ -295,6 +295,21 @@ pub fn vault_peek(state: State<'_, AppState>, id: String) -> CmdResult<Peek> {
     Ok(peek(&read_header(&path)?, &state.config().device))
 }
 
+/// Refuses another try while wrong passwords for this vault are too recent.
+fn throttle(config: &Config, id: &str) -> CmdResult<()> {
+    match config.throttle_seconds(id, now()) {
+        0 => Ok(()),
+        wait => Err(CmdError::new("throttled", format!("too many attempts: wait {wait} seconds"))),
+    }
+}
+
+fn failed(state: &AppState, id: &str) -> CmdResult<()> {
+    state.update_config(|c| {
+        c.record_failure(id);
+        Ok(())
+    })
+}
+
 /// Common to every unlock method: throttling, failure counting and first-run chores.
 pub fn unlock_with(app: &AppHandle, id: &str, kind: SlotKind, factors: &Factors) -> CmdResult<Vec<String>> {
     let state = app.state::<AppState>();
@@ -302,19 +317,13 @@ pub fn unlock_with(app: &AppHandle, id: &str, kind: SlotKind, factors: &Factors)
         return Ok(Vec::new());
     }
     let config = state.config();
-    let wait = config.throttle_seconds(id, now());
-    if wait > 0 {
-        return Err(CmdError::new("throttled", format!("too many attempts: wait {wait} seconds")));
-    }
+    throttle(&config, id)?;
     let path = config.vault(id)?.path.clone();
     let mut vault = match Vault::unlock(&path, kind, factors, &config.device) {
         Ok(v) => v,
         Err(e) => {
             if e.code() == "auth" {
-                state.update_config(|c| {
-                    c.record_failure(id);
-                    Ok(())
-                })?;
+                failed(&state, id)?;
             }
             return Err(e.into());
         }
@@ -435,7 +444,15 @@ pub struct Reauth {
 impl Reauth {
     pub fn check(&self, app: &AppHandle, vault: &Vault) -> CmdResult<Option<Key>> {
         let key = keyfile(&app.state::<Picks>(), self.keyfile)?;
-        reauth(vault, &self.password, key.as_ref())?;
+        // Slowed down as on the lock screen, or this would be the faster place to guess.
+        let state = app.state::<AppState>();
+        let config = state.config();
+        let id = config.vaults.iter().find(|v| v.path == vault.dir()).map_or("", |v| v.id.as_str());
+        throttle(&config, id)?;
+        if let Err(e) = reauth(vault, &self.password, key.as_ref()) {
+            failed(&state, id)?;
+            return Err(e);
+        }
         Ok(key)
     }
 }
