@@ -10,7 +10,7 @@ import { bytes, date, dateTime } from '../lib/format'
 import type { DriveStatus, NodeInfo, Picked, VersionInfo } from '../lib/types'
 import { Btn, CtxContent, CtxItem, CtxMenu, CtxSep, CtxTrigger, IconBtn, Modal, cx, inputCls } from '../ui'
 import { Empty, Page } from '../app/shared'
-import { askText, choose, confirm, get, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
+import { askText, authIfAsked, choose, confirm, get, mutate, run, runOp, set, toast, useApp, withAuth } from '../app/store'
 import { Preview, canPreview } from '../shared/Preview'
 
 type Sort = 'name' | 'size' | 'modified'
@@ -71,7 +71,7 @@ export function Files({ tree }: { tree: boolean }) {
   const [selected, setSelected] = useState<string[]>([])
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState<Sort>('name')
-  const [preview, setPreview] = useState<NodeInfo | null>(null)
+  const [preview, setPreview] = useState<{ name: string; data: Promise<ArrayBuffer> } | null>(null)
   const [versions, setVersions] = useState<NodeInfo | null>(null)
 
   const live = useMemo(() => nodes.filter((n) => !n.trashed), [nodes])
@@ -117,13 +117,15 @@ export function Files({ tree }: { tree: boolean }) {
     await checkDrive()
   }
 
-  const open = (n: NodeInfo) => {
+  const open = async (n: NodeInfo) => {
     if (n.dir) {
       if (!tree) return
       setFilter('')
       setFolder(n.id)
-    } else if (canPreview(n.name)) setPreview(n)
-    else toast('No preview for this file type. Export it to open it with another program.')
+    } else if (canPreview(n.name)) {
+      const auth = await authIfAsked('Preview file')
+      if (auth !== undefined) setPreview({ name: n.name, data: api.filePreview(vault, n.id, auth) })
+    } else toast('No preview for this file type. Export it to open it with another program.')
   }
 
   const exportNodes = async (ids: string[]) => {
@@ -131,7 +133,9 @@ export function Files({ tree }: { tree: boolean }) {
     if (!ok) return
     const dest = await api.pick('folder', 'Export into')
     if (!dest) return
-    const n = await runOp('Decrypting', (op) => api.filesExport(vault, ids, dest.token, op))
+    const auth = await authIfAsked('Export files')
+    if (auth === undefined) return
+    const n = await runOp('Decrypting', (op) => api.filesExport(vault, ids, dest.token, op, auth))
     if (n !== undefined) toast(`Exported ${n} file(s) to ${dest.paths[0]}`, 'success')
   }
   const move = async (ids: string[]) => {
@@ -155,7 +159,10 @@ export function Files({ tree }: { tree: boolean }) {
     const others = get().info!.vaults.filter((v) => v.unlocked && v.id !== vault)
     if (!others.length) return toast('Unlock the destination vault first')
     const to = await choose(moving ? 'Move to vault' : 'Copy to vault', others.map((v) => ({ value: v.id, label: v.name })))
-    if (to) await runOp(moving ? 'Moving' : 'Copying', (op) => api.transfer(vault, to, [], ids, moving, op))
+    if (!to) return
+    const auth = await authIfAsked(moving ? 'Move files' : 'Copy files')
+    if (auth === undefined) return
+    await runOp(moving ? 'Moving' : 'Copying', (op) => api.transfer(vault, to, [], ids, moving, op, auth))
   }
   const trash = (ids: string[]) => mutate(() => api.nodeTrash(vault, ids, true))
   const packageThese = (ids: string[]) => set({ page: 'encrypt', request: `vault:${ids.join(',')}` })
@@ -383,7 +390,7 @@ export function Files({ tree }: { tree: boolean }) {
         </div>
       </div>
       <Modal open={!!preview} onOpenChange={(o) => !o && setPreview(null)} title={preview?.name ?? ''} width={760}>
-        {preview && <Preview name={preview.name} load={() => api.filePreview(vault, preview.id)} />}
+        {preview && <Preview name={preview.name} load={() => preview.data} />}
       </Modal>
       {versions && <Versions node={versions} onClose={() => setVersions(null)} />}
     </Page>

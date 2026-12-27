@@ -124,8 +124,9 @@ const page = {
   },
 }
 
-/** The script in a web page: only in a page's top frame, and only what `page` allows. */
-const fromPage = (sender) => !!sender.tab && sender.frameId === 0 && /^https?:/.test(sender.url ?? '')
+/** The script in a web page: only in a page's top frame, and only what `page` allows. Not in a page
+ * its site has sandboxed: that has the site's address, but its origin is not the site's. */
+const fromPage = (sender) => !!sender.tab && sender.frameId === 0 && /^https?:/.test(sender.url ?? '') && sender.origin === new URL(sender.url).origin
 
 function answerPage(message, sender) {
   const handler = Object.hasOwn(page, message?.type) && page[message.type]

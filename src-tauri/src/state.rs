@@ -170,10 +170,9 @@ pub fn lock(app: &AppHandle, ids: Option<Vec<String>>, reason: &str) {
     app.state::<Ops>().cancel_all();
     let ids = ids.unwrap_or_else(|| state.open_ids());
     let closed: Vec<String> = ids.iter().filter(|id| state.close(id)).cloned().collect();
-    if all {
-        app.state::<Packages>().close_all();
-    }
-    if all || !closed.is_empty() {
+    // Packages have no settings of their own: they close whenever anything asks for a lock.
+    let packages = app.state::<Packages>().close_all();
+    if all || packages || !closed.is_empty() {
         state.clipboard.clear(None);
         let _ = app.emit("locked", (closed, reason));
     }

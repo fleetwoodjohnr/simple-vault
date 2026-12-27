@@ -2,7 +2,7 @@
 (verified update) are covered by the release rehearsal, not here.
 
 Usage: smoke.py APP READER SHOTS WORK PICKFILE"""
-import filecmp, os, shutil, subprocess, sys, time, tempfile
+import filecmp, json, os, shutil, subprocess, sys, time, tempfile
 
 import xkeys
 import browser
@@ -53,6 +53,17 @@ def pick(*paths):
 
 def step(n, what):
     print(f"step {n}: {what}", flush=True)
+
+
+def environment_of(program):
+    """That of the running app, so that a second launch of it finds the first."""
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.readlink(f"/proc/{pid}/exe") == os.path.realpath(program):
+                return dict(e.split("=", 1) for e in open(f"/proc/{pid}/environ").read().split("\0") if "=" in e)
+        except OSError:
+            pass  # Another user's process, or one that just ended.
+    raise AssertionError(f"{program} is not running")
 
 
 # ----- test data -----
@@ -475,16 +486,6 @@ s.click(labelled("All Items", "button"), 120)
 s.wait(says("Example account"))
 
 # What `simple-vault-cli lock-all` does: a second launch tells the running app to lock.
-def environment_of(program):
-    for pid in filter(str.isdigit, os.listdir("/proc")):
-        try:
-            if os.readlink(f"/proc/{pid}/exe") == os.path.realpath(program):
-                return dict(e.split("=", 1) for e in open(f"/proc/{pid}/environ").read().split("\0") if "=" in e)
-        except OSError:
-            pass  # Another user's process, or one that just ended.
-    raise AssertionError(f"{program} is not running")
-
-
 env = environment_of(app)
 
 
@@ -556,6 +557,21 @@ def browser_extension(chrome):
         b.shows(popup, "Filled in.")
         given = b.run(page, "document.querySelector('[name=otp]').value")
         assert given in (browser.totp(secret, time.time()), browser.totp(secret, time.time() - 30)), given
+
+        # A page the site has sandboxed has the same address, but gets nothing.
+        b.run(page, f"location.href = {url + 'sandboxed'!r}")
+        b.wait(page, "location.pathname === '/sandboxed' && document.readyState === 'complete' && self.origin === 'null'")
+        b.reload(popup)
+        b.click(popup, "Fill")
+        b.shows(popup, "Not filled")
+        assert b.run(page, fields) == ["", ""], b.run(page, fields)
+        b.watch(page)
+        b.run(page, "document.querySelector('[name=username]').focus()")
+        time.sleep(2)
+        assert not b.run(page, "!!box", isolated=True), "logins were offered on a sandboxed page"
+        b.run(page, f"location.href = {url!r}")
+        b.wait(page, f"location.href === {url!r} && document.readyState === 'complete' && !!document.forms[0]")
+        b.reload(popup)
 
         # In the page itself, as in Brave: the box under the field fills on a click, and signing
         # in with a changed password offers to update the saved one.
@@ -637,5 +653,104 @@ s.keys("\ue00c")
 s.shot("12-settings-dark")
 s.click(labelled("Dashboard", "button"))
 s.shot("13-dashboard-dark")
+
+# A vault that asks for the password before showing a secret.
+CAREFUL = "careful vault password, also long"
+
+
+def confirm(password):
+    s.type_into("(//*[@role='dialog']//input[@aria-label='Master password'])[last()]", password)
+    s.click("//*[@role='dialog']//button[normalize-space(.)='OK']")
+
+
+s.click(labelled("Vaults", "button"))
+s.click(button("New vault"))
+s.type_into(field("Name"), "Careful")
+s.type_into(field("Master password"), CAREFUL)
+s.type_into(field("Confirm master password"), CAREFUL)
+s.click(button("Create vault"))
+code = s.text("//*[@data-testid='recovery-code']")
+s.type_into(field("Last group of the recovery key"), code.split("-")[-1])
+s.click(button("I have stored it"))
+s.click(labelled("Passwords", "button"))
+s.click(button("New"))
+s.type_into(field("Title"), "Guarded")
+s.type_into(field("One-time code"), "JBSWY3DPEHPK3PXP")
+s.click(button("Save"))
+shown_code = "//span[contains(@class, 'tracking-widest')]"
+s.wait(shown_code)
+s.click(labelled("Security Center", "button"))
+asks = "//button[@role='switch'][@aria-label='Ask for the password before showing, copying or exporting secrets and files']"
+s.click(asks)
+s.wait(asks + "[@aria-checked='true']", 15)
+s.click(labelled("Passwords", "button"))
+s.click("(//*[normalize-space(text())='Guarded'])[1]")
+s.wait(button("Show code"))
+assert not s.els(shown_code)
+s.click(button("Show code"))
+if time.time() % 30 > 15:
+    time.sleep(30 - time.time() % 30)  # It is hidden again when the code changes.
+confirm(CAREFUL)
+s.wait(shown_code, 60)
+
+# Making the field visible text would show it as well.
+s.click(button("Edit"))
+s.click("//select[@aria-label='Type of Password']/option[@value='text']")
+s.click(button("Save"))
+s.wait(says("before changing it to a type that is not hidden"))
+s.click(button("Cancel"))
+
+# So would a copy in a vault that does not ask.
+s.js("const e = [...document.querySelectorAll('[data-id]')].find(e => e.textContent.includes('Guarded')); const r = e.getBoundingClientRect();"
+     "e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 20, clientY: r.y + 10 }))")
+s.click("//*[@role='menuitem'][normalize-space(.)='Copy to another vault…']")
+s.click("(//*[@role='dialog']//form//button)[1]")
+s.wait("//*[@role='dialog']//input[@aria-label='Master password']", 15)
+s.shot("16-copy-asks")
+assert s.js("return document.activeElement.getAttribute('aria-label')") == "Master password", "the question does not have the keyboard"
+confirm(CAREFUL)
+end = time.time() + 60
+while s.els("//*[@role='dialog']") and time.time() < end:
+    time.sleep(0.3)
+assert not s.els("//*[@role='dialog']"), "the copy did not finish"
+
+# Files are asked about too, each time.
+s.click(labelled("Folders", "button"))
+pick(single)
+s.click(button("Add files"))
+s.wait(says("letter.txt"), 60)
+s.click("//button[.//span[normalize-space(text())='letter.txt']]")
+s.wait("//*[@role='dialog']//input[@aria-label='Master password']", 15)
+assert not s.els("//*[@role='dialog']//pre"), "shown before the password"
+confirm(CAREFUL)
+s.wait("//*[@role='dialog']//pre", 60)
+s.keys("\ue00c")
+s.click(labelled("Passwords", "button"))
+s.click("(//*[normalize-space(text())='Guarded'])[1]")
+
+# Guesses are slowed, as they are on the lock screen.
+for _ in range(9):
+    s.click(labelled("Show Password"))
+    confirm("not the password")
+    s.wait(f"{says('the password or keyfile is not correct')} | {says('too many attempts')}")
+    if s.els(says("too many attempts")):
+        break
+else:
+    raise AssertionError("password guesses are not slowed")
+
+# Locking closes an open package too, also when no vault was open.
+s.click(labelled("Lock all vaults"))
+s.wait(field("Master password"))
+pick(package)
+s.js("document.activeElement.blur()")  # Shortcuts do not act while typing.
+s.chord("\ue009", "o")
+s.type_into(field("Package password"), PACKAGE_PASSWORD)
+s.click(button("Open"))
+s.wait("//li//button[normalize-space(.)='Documents']", 120)
+with open(os.path.join(os.path.dirname(work), "home", "sv", "config", "app.json")) as f:
+    known = json.load(f)["vaults"]
+subprocess.run([app, f"--lock={known[0]['id']}"], env=environment_of(app), timeout=30, check=True)
+s.wait(field("Master password"), 15)
+assert not s.els("//li//button[normalize-space(.)='Documents']"), "the package is still open"
 s.close()
 print("all steps passed")

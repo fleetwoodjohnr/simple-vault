@@ -4,14 +4,14 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownUp, ArrowLeftRight, Copy, ExternalLink, Eye, EyeOff, Grid3x3, KeyRound, List, Paperclip, Pencil, Plus, QrCode, RefreshCw, Star, Tags, Trash2, Undo2, User, X,
 } from 'lucide-react'
-import { api } from '../lib/ipc'
+import { api, isCmdError } from '../lib/ipc'
 import { bytes, date, dateTime } from '../lib/format'
 import type { Auth, Code, Detail, FieldKind, ItemInput, ItemKind, Summary } from '../lib/types'
 import { Btn, CtxContent, CtxItem, CtxMenu, CtxSep, CtxTrigger, Field, IconBtn, Menu, MenuContent, MenuItem, MenuTrigger, Modal, cx, inputCls } from '../ui'
 import { DEFAULTS, GeneratorBody } from '../app/Dialogs'
 import { PAGES, defaultKind, pageFilter } from '../app/pages'
 import { Empty, Page, PasswordInput, StrengthMeter } from '../app/shared'
-import { askText, choose, confirm, copied, get, mutate, run, runOp, set, setUi, toast, useApp, withAuth, type Page as PageId } from '../app/store'
+import { askText, authIfAsked, choose, confirm, copied, get, mutate, run, runOp, set, setUi, toast, useApp, withAuth, type Page as PageId } from '../app/store'
 
 type Sort = 'title' | 'modified' | 'created' | 'kind'
 const SORTS: Record<Sort, (a: Summary, b: Summary) => number> = {
@@ -124,7 +124,10 @@ export function Items({ page }: { page: PageId }) {
     const others = info.vaults.filter((v) => v.unlocked && v.id !== vault)
     if (!others.length) return toast('Unlock the destination vault first')
     const to = await choose(moving ? 'Move to vault' : 'Copy to vault', others.map((v) => ({ value: v.id, label: v.name })))
-    if (to) await runOp(moving ? 'Moving' : 'Copying', (op) => api.transfer(vault, to, selected, [], moving, op))
+    if (!to) return
+    const auth = await authIfAsked(moving ? 'Move records' : 'Copy records')
+    if (auth === undefined) return
+    await runOp(moving ? 'Moving' : 'Copying', (op) => api.transfer(vault, to, selected, [], moving, op, auth))
   }
 
   const actions = (ids: string[]) => (
@@ -485,7 +488,9 @@ function DetailPane({ id, onEdit, onClose, onRemove, onRestore }: { id: string; 
                   run(async () => {
                     const p = await api.pick('save', 'Save a decrypted copy', undefined, a.name)
                     if (!p) return
-                    await api.attachmentExport(vault, d.id, a.id, p.token)
+                    const auth = await authIfAsked('Export attachment')
+                    if (auth === undefined) return
+                    await api.attachmentExport(vault, d.id, a.id, p.token, auth)
                     toast(`Saved to ${p.paths[0]}. That copy is not encrypted.`, 'success')
                   })
                 }
@@ -541,7 +546,23 @@ function DetailPane({ id, onEdit, onClose, onRemove, onRestore }: { id: string; 
 function Totp({ item, field }: { item: string; field: number }) {
   const vault = useApp((s) => s.vault)!
   const [code, setCode] = useState<Code | null>(null)
-  const load = () => run(async () => setCode(await api.itemOtp(vault, item, field)))
+  // A vault that asks for the password before showing a secret asks for each code.
+  const [asks, setAsks] = useState(false)
+  const load = () =>
+    run(async () => {
+      try {
+        setCode(await api.itemOtp(vault, item, field, null))
+      } catch (e) {
+        if (!isCmdError(e) || e.code !== 'reauth') throw e
+        setCode(null)
+        setAsks(true)
+      }
+    })
+  const show = () =>
+    run(async () => {
+      const shown = await withAuth('Show code', (auth) => api.itemOtp(vault, item, field, auth))
+      if (shown) setCode(shown)
+    })
   useEffect(() => {
     void load()
     const t = setInterval(() => {
@@ -556,7 +577,12 @@ function Totp({ item, field }: { item: string; field: number }) {
     }, 1000)
     return () => clearInterval(t)
   }, [item, field])
-  if (!code) return null
+  if (!code)
+    return asks ? (
+      <Btn size="sm" onClick={show}>
+        Show code
+      </Btn>
+    ) : null
   return (
     <span className="flex items-center gap-3">
       <span className="select-text font-mono text-[20px] tracking-widest">{code.code.replace(/(\d{3})(?=\d)/g, '$1 ')}</span>

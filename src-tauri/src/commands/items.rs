@@ -28,8 +28,9 @@ pub fn item_detail(state: State<'_, AppState>, id: String, item: Uuid) -> CmdRes
     state.with(&id, |v| Ok(items::detail(v, &item)?))
 }
 
-/// Applies the vault's "ask again before revealing" setting.
-fn gate(app: &AppHandle, vault: &simple_vault_core::vault::Vault, auth: Option<&Reauth>) -> CmdResult<()> {
+/// Applies the vault's "ask again" setting, before anything that shows, copies or hands out a secret
+/// or the contents of a file.
+pub(super) fn gate(app: &AppHandle, vault: &simple_vault_core::vault::Vault, auth: Option<&Reauth>) -> CmdResult<()> {
     if vault.catalog.settings.reauth_reveal {
         auth.ok_or_else(|| CmdError::new("reauth", "confirm your master password"))?.check(app, vault)?;
     }
@@ -178,6 +179,7 @@ pub async fn item_purge(app: AppHandle, id: String, ids: Vec<Uuid>) -> CmdResult
 
 /// Copies or moves records and files to another unlocked vault.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn transfer(
     app: AppHandle,
     from: String,
@@ -186,9 +188,12 @@ pub async fn transfer(
     node_ids: Vec<Uuid>,
     remove: bool,
     op: u32,
+    auth: Option<Reauth>,
 ) -> CmdResult<()> {
     blocking(move || {
         app.state::<AppState>().with_two(&from, &to, |a, b| {
+            // The other vault may show them without asking.
+            gate(&app, a, auth.as_ref())?;
             let mut operation = Operation::start(&app, op, 0);
             for id in &item_ids {
                 items::copy_to(a, id, b, &mut operation.callback())?;
@@ -238,16 +243,20 @@ pub struct Code {
 }
 
 #[tauri::command]
-pub fn item_otp(state: State<'_, AppState>, id: String, item: Uuid, field: usize) -> CmdResult<Code> {
-    state.with(&id, |v| {
-        let otp = Otp::parse(&items::reveal(v, &item, field)?)?;
-        let (code, remaining) = otp.code(now() as u64 / 1000)?;
-        let period = match otp.moving {
-            Moving::Time { period } => Some(period),
-            Moving::Counter(_) => None,
-        };
-        Ok(Code { code, remaining, period })
+pub async fn item_otp(app: AppHandle, id: String, item: Uuid, field: usize, auth: Option<Reauth>) -> CmdResult<Code> {
+    blocking(move || {
+        app.state::<AppState>().with(&id, |v| {
+            gate(&app, v, auth.as_ref())?;
+            let otp = Otp::parse(&items::reveal(v, &item, field)?)?;
+            let (code, remaining) = otp.code(now() as u64 / 1000)?;
+            let period = match otp.moving {
+                Moving::Time { period } => Some(period),
+                Moving::Counter(_) => None,
+            };
+            Ok(Code { code, remaining, period })
+        })
     })
+    .await
 }
 
 /// Moves a counter-based code to its next value.
@@ -311,10 +320,11 @@ pub async fn item_attach(app: AppHandle, id: String, item: Uuid, token: u32, op:
 }
 
 #[tauri::command]
-pub async fn attachment_export(app: AppHandle, id: String, item: Uuid, attachment: Uuid, dest: u32) -> CmdResult<()> {
+pub async fn attachment_export(app: AppHandle, id: String, item: Uuid, attachment: Uuid, dest: u32, auth: Option<Reauth>) -> CmdResult<()> {
     blocking(move || {
         let path = app.state::<Picks>().path(dest)?;
         app.state::<AppState>().with(&id, |v| {
+            gate(&app, v, auth.as_ref())?;
             let mut out = simple_vault_core::paths::AtomicFile::new(&path)?;
             items::read_attachment(v, &item, &attachment, out.file(), &mut |_| true)?;
             out.commit()?;

@@ -23,7 +23,7 @@ function button(label, onClick, primary) {
 }
 
 function filled(result) {
-  say(result.moved ? 'The page changed. Open Simple Vault again.' : result.done ? 'Filled in.' : 'No matching field on this page.')
+  say(result.moved ? 'Not filled: the page changed, or its site marks it as untrusted.' : result.done ? 'Filled in.' : 'No matching field on this page.')
 }
 
 async function connect() {

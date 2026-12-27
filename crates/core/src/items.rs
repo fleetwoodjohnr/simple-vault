@@ -177,6 +177,15 @@ pub fn save(vault: &mut Vault, input: ItemInput) -> Result<Uuid> {
         Some(id) => Some(get(vault, &id)?.clone()),
         None => None,
     };
+    // The value was withheld, so whoever edits has not been asked for the password: as visible text
+    // it would be shown without.
+    let hidden = |name: &str| old.as_ref().and_then(|o| o.field(name)).is_some_and(|o| o.kind.is_secret() && !o.value.is_empty());
+    if vault.catalog.settings.reauth_reveal
+        && let Some(f) =
+            input.fields.iter().find(|f| f.value.is_none() && !f.kind.is_secret() && hidden(f.previous.as_deref().unwrap_or(&f.name)))
+    {
+        return Err(Error::invalid(format!("show “{}” before changing it to a type that is not hidden", f.name)));
+    }
     let mut item = old.clone().unwrap_or_else(|| Item { meta: Meta::new(), password_changed: now(), ..Default::default() });
 
     item.fields = input
@@ -477,6 +486,33 @@ mod tests {
         assert_eq!(d.summary.tags, ["work"]);
         let listed = serde_json::to_string(&list(&v)).unwrap();
         assert!(!listed.contains("second") && listed.contains("sam"));
+    }
+
+    #[test]
+    fn a_withheld_secret_cannot_be_made_visible() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut v, _) = Vault::create(tmp.path(), b"pw", &options(), "aaaaaaaa").unwrap();
+        let id = save(&mut v, login(None, Some("first"))).unwrap();
+        // What the editor sends after the type is changed without showing the value, as it is or renamed.
+        let retyped = |name: &str, value: Option<&str>| {
+            let mut input = login(Some(id), None);
+            input.fields[1] = FieldInput { previous: Some("Password".into()), ..field(name, FieldKind::Text, value) };
+            input
+        };
+        v.catalog.settings.reauth_reveal = true;
+        assert!(save(&mut v, retyped("Password", None)).is_err());
+        assert!(save(&mut v, retyped("Other", None)).is_err());
+        assert_eq!(detail(&mut v, &id).unwrap().fields[1].value, None);
+        // Between hidden types, or once it has been shown, it is a normal edit.
+        let mut hidden = login(Some(id), None);
+        hidden.fields[1].kind = FieldKind::SecretText;
+        save(&mut v, hidden).unwrap();
+        save(&mut v, retyped("Password", Some("first"))).unwrap();
+        assert_eq!(detail(&mut v, &id).unwrap().fields[1].value.as_deref(), Some("first"));
+        // Vaults that show secrets without asking are not affected.
+        save(&mut v, login(Some(id), None)).unwrap();
+        v.catalog.settings.reauth_reveal = false;
+        save(&mut v, retyped("Password", None)).unwrap();
     }
 
     #[test]

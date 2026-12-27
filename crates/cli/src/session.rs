@@ -24,6 +24,12 @@ otp N              copy the current one-time code
 reveal N [field]   print a secret on this screen
 lock               lock and leave (also: exit, end of input)";
 
+/// Text for the screen without control characters. Names can come from an imported file, and a
+/// terminal obeys some of these: they can rewrite what is on it or set the clipboard.
+fn plain(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() { '\u{fffd}' } else { c }).collect()
+}
+
 struct Session<'a> {
     vault: Vault,
     keyfile: &'a Option<Key>,
@@ -41,7 +47,7 @@ impl Session<'_> {
             .collect();
         self.listed.sort_by_key(|s| s.title.to_lowercase());
         for (n, s) in self.listed.iter().enumerate() {
-            println!("{:>4}  {}  {}", n + 1, s.title, s.subtitle);
+            println!("{:>4}  {}  {}", n + 1, plain(&s.title), plain(&s.subtitle));
         }
     }
 
@@ -84,9 +90,12 @@ impl Session<'_> {
             "ls" => self.list(rest.trim()),
             "show" => {
                 let item = self.record(number)?;
-                println!("{} ({})", item.title, item.kind.label());
+                println!("{} ({})", plain(&item.title), item.kind.label());
                 for f in &item.fields {
-                    println!("  {}: {}", f.name, if f.kind.is_secret() && !f.value.is_empty() { "********" } else { f.value.as_str() });
+                    let hidden = f.kind.is_secret() && !f.value.is_empty();
+                    // Several lines stay several lines.
+                    let value = if hidden { "********".into() } else { f.value.lines().map(plain).collect::<Vec<_>>().join("\n") };
+                    println!("  {}: {value}", plain(&f.name));
                 }
                 if !item.notes.is_empty() {
                     println!("  Notes: {} characters (reveal {number} notes)", item.notes.chars().count());
@@ -178,4 +187,12 @@ pub fn run(vault: Vault, keyfile: &Option<Key>, password: Zeroizing<String>, pas
 
 fn session_password(passwords: &Passwords) -> Result<Zeroizing<String>> {
     passwords.read("Master password")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_cannot_command_the_terminal() {
+        assert_eq!(super::plain("Bänk\x1b]52;c;aGk=\x07\u{9b}2J\r\n"), "Bänk\u{fffd}]52;c;aGk=\u{fffd}\u{fffd}2J\u{fffd}\u{fffd}");
+    }
 }

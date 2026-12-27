@@ -28,6 +28,9 @@ def site():
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(body)))
+            if self.path == "/sandboxed":
+                # How a site serves content it does not trust from its own address.
+                self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-forms")
             self.end_headers()
             self.wfile.write(body)
 

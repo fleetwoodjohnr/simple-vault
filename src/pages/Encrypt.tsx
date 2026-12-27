@@ -6,7 +6,7 @@ import { api } from '../lib/ipc'
 import type { Picked, Strength } from '../lib/types'
 import { Btn, Field, IconBtn, Switch, inputCls } from '../ui'
 import { Card, KeyfilePicker, NewPassword, Page, StrengthPicker } from '../app/shared'
-import { run, runOp, set, toast, useApp } from '../app/store'
+import { authIfAsked, run, runOp, set, toast, useApp } from '../app/store'
 
 export function Encrypt() {
   const dropped = useApp((s) => s.dropped)
@@ -53,6 +53,8 @@ export function Encrypt() {
       const base = (names[0] ?? 'package').replace(/\.[^.]*$/, '')
       const output = await api.pick('save', 'Save the encrypted package', 'package', `${base}.${single ? 'svfile' : 'svpack'}`)
       if (!output) return
+      const auth = fromVault.length ? await authIfAsked('Package files') : null
+      if (auth === undefined) return
       const made = await runOp('Creating and verifying', (op) =>
         api.packageCreate(
           {
@@ -67,7 +69,8 @@ export function Encrypt() {
             single_file: single,
             volume_mb: volume || null,
           },
-          op
+          op,
+          auth
         )
       )
       if (!made) return

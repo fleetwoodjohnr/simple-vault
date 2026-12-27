@@ -29,9 +29,9 @@ impl Packages {
         locked(&self.inner).1.get(&handle).cloned().ok_or_else(|| CmdError::new("locked", "the package is closed"))
     }
 
-    /// Closes every package, wiping their keys.
-    pub fn close_all(&self) {
-        locked(&self.inner).1.clear();
+    /// Closes every package, wiping their keys. Whether there was one.
+    pub fn close_all(&self) -> bool {
+        !std::mem::take(&mut locked(&self.inner).1).is_empty()
     }
 
     fn add(&self, p: Package) -> u32 {

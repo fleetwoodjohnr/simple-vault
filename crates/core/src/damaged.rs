@@ -126,3 +126,63 @@ fn packages() {
         }
     }
 }
+
+/// The KeePass reader is not ours: a header must be refused before it gets there if it would make
+/// it panic, or work with more memory or for longer than a person would wait.
+#[test]
+fn keepass_headers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let options = CreateOptions { cipher: Cipher::Aes256Gcm, kdf: Profile::Performance.kdf(), keyfile: None, recovery: false };
+    let (mut vault, _) = Vault::create(&tmp.path().join("v"), b"password", &options, "aaaaaaaa").unwrap();
+    crate::items::save(&mut vault, crate::items::ItemInput { title: "One".into(), ..Default::default() }).unwrap();
+    let good = crate::export::kdbx(&vault, None, "password").unwrap();
+    let open = |bytes: &[u8]| import::parse(bytes, &Options { password: Some("password"), ..Default::default() });
+    assert!(open(&good).is_ok());
+
+    let start = |major: u8| [&good[..8], &[0, 0, major, 0]].concat();
+    // Fields too short for the number the reader takes from them.
+    assert!(open(&[start(4), vec![3, 0, 0, 0, 0]].concat()).is_err());
+    for id in [3, 6, 10] {
+        assert!(open(&[start(3), vec![id, 1, 0, 0]].concat()).is_err());
+    }
+
+    // Settings beyond what is sensible, in otherwise intact files.
+    let entry = |kind: u8, key: &[u8], value: &[u8]| {
+        [&[kind], &(key.len() as u32).to_le_bytes()[..], key, &(value.len() as u32).to_le_bytes(), value].concat()
+    };
+    let with = |settings: &[(&str, u64)]| {
+        let mut dictionary = vec![0, 1];
+        for (key, value) in settings {
+            dictionary.extend(match *key {
+                "P" => entry(4, b"P", &(*value as u32).to_le_bytes()),
+                key => entry(5, key.as_bytes(), &value.to_le_bytes()),
+            });
+        }
+        dictionary.push(0);
+        [start(4), vec![11], (dictionary.len() as u32).to_le_bytes().to_vec(), dictionary, vec![0; 5]].concat()
+    };
+    let check = import::check_kdbx;
+    assert!(check(&good).is_some());
+    assert!(check(&with(&[("M", 1 << 30), ("I", 40), ("P", 8)])).is_some());
+    assert!(check(&with(&[("R", 1_000_000_000)])).is_some());
+    for bad in
+        [&[("M", 5 << 30), ("I", 2)][..], &[("M", 4 << 30), ("I", 65)], &[("M", 1 << 20), ("I", 200_000)], &[("P", 65)], &[("R", 1 << 40)]]
+    {
+        assert!(check(&with(bad)).is_none(), "{bad:?}");
+        assert!(open(&with(bad)).is_err());
+    }
+    let rounds_3 = |n: u64| [start(3), vec![6, 8, 0], n.to_le_bytes().to_vec(), vec![0; 3]].concat();
+    assert!(check(&rounds_3(60_000_000)).is_some());
+    assert!(check(&rounds_3(1 << 40)).is_none());
+
+    // Only the header and its hash: what follows is not reached without deriving a key, which is slow.
+    let mut end = 12;
+    while good[end] != 0 {
+        end += 5 + u32::from_le_bytes(good[end + 1..end + 5].try_into().unwrap()) as usize;
+    }
+    end += 5 + u32::from_le_bytes(good[end + 1..end + 5].try_into().unwrap()) as usize + 32;
+    let mut rng = Rng(0x6b64_6278);
+    for _ in 0..rounds(3000) {
+        let _ = open(&rng.damage(&good[..end], 12));
+    }
+}

@@ -184,6 +184,13 @@ export const askAuth = (title: string) =>
 export const choose = (title: string, options: { value: string; label: string }[]) =>
   new Promise<string | null>((resolve) => set({ ask: { kind: 'choose', title, options, resolve } }))
 
+/**
+ * For what `withAuth` cannot wrap because it opens a dialog of its own: the password if this vault wants it before
+ * giving anything out, `null` if it does not, `undefined` if the person backs out.
+ */
+export const authIfAsked = async (title: string): Promise<Auth | null | undefined> =>
+  get().overview?.settings.reauth_reveal ? ((await askAuth(title)) ?? undefined) : null
+
 /** Runs a command that may demand the master password first. `undefined` if the person backs out. */
 export async function withAuth<T>(title: string, action: (auth: Auth | null) => Promise<T>): Promise<T | undefined> {
   try {
